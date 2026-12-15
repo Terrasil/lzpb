@@ -1,0 +1,263 @@
+# LZPB
+
+**Lempel-Ziv Pareto Batch** — header-only, cross-platform lossless compression for independent chunks, sequential streaming and random access. Version 0.9.0.
+
+## Design
+
+- Standard C++26 build mode, portable templates, concepts, `constexpr`, `if constexpr`, spans and standard bit operations.
+- No hand-written SIMD, intrinsics, inline assembly, compiler vector types or ISA-specific implementations. SIMD and other machine instructions are selected by the compiler and standard library.
+- Pareto-style bounded match selection and configurable grouped decoding. The parser is heuristic, not an exact Pareto solver.
+- Allocation-free decoding directly into caller-provided memory, no external dictionary or history across chunks. Compression allocates; the palette decoder uses a fixed 1 KiB local lookup table.
+- Default chunk 256 KiB; maximum 2 MiB. No external runtime dependencies for the codec.
+- Independent blocks, linear streams without an index, and indexed archives for O(1) chunk lookup after validation.
+
+## Block API
+
+```cpp
+#include <lzpb.hpp>
+
+auto compressed = lzpb::compress<lzpb::level::balanced>(source);
+bool ok = lzpb::decompress<8>(compressed, destination);
+```
+
+`source` is a `lzpb::view` (`std::span<const uint8_t>`); `destination` is a `lzpb::output` (`std::span<uint8_t>`) of exactly the original length. Input and output must not overlap. On failure discard the current output. `compress_bound(n)` is `n+1` for supported sizes, otherwise zero. Empty input has a one-byte RAW representation. Compressed blocks have no checksum or authentication; applications must handle integrity separately.
+
+## Compile-time configuration
+
+`compress<Level>` selects the encoder level at compile time. `decompress<BatchSize>` selects the decoder group size at compile time, with no runtime selection of ISA or batch size. A runtime level overload is also available. Set `-DLZPB_BATCH_SIZE=8` in CMake or define `LZPB_BATCH_SIZE` consistently in all translation units before including the headers. Supported values: 0–128, default 8; zero disables grouped decoding. Batch does not change the stored representation or compression ratio.
+
+Batch8 handles up to eight short fixed/compact LZ tokens after one shared bounds check. Each token still validates eligible lengths and distances where needed. It uses standard `std::memcpy` with fixed lengths; GCC chooses the instructions. No external padding is required. Tokens are reconstructed in order; the command and literal streams are consumed separately in forward order. The decoder may speculatively write within the output span beyond the current token, so consume output only on successful decode.
+
+## Levels
+
+| Level | Purpose |
+|---|---|
+| `ultra_fast` | Single hash probe and adaptive skipping |
+| `fast` | Shallow search and adaptive modes |
+| `balanced` | Pareto-style candidate search, recommended default |
+| `dense` | More compact encoding choices |
+| `ultra_dense` | Deeper search and extra match lengths |
+
+All levels share the decoder and block format. Dense cannot be larger than balanced and ultra_dense cannot be larger than dense for the same input; fast levels have no per-block monotonicity guarantee.
+
+## Independent compression and decode goals (v0.9)
+
+The `level` parameter controls the existing encoder level. The new `decode_goal` parameter controls how the encoder ranks candidate representations for decoder throughput. It is not a decoder switch. The default `decode_goal::balanced` preserves the old encoding exactly. All goals use the same validated decoder, block format, independent chunks and configurable compile-time batch size.
+
+```cpp
+// Existing encoder, unchanged:
+auto base = lzpb::compress<lzpb::level::balanced>(source);
+// Favor cheap decoding with at most 15% extra compressed bytes:
+auto fast = lzpb::compress<lzpb::level::balanced, lzpb::decode_goal::fast>(source);
+// Spend more encoder effort while accepting at most 50% extra bytes:
+auto ultra = lzpb::compress<lzpb::level::ultra_dense, lzpb::decode_goal::ultra_fast>(source);
+// Custom growth budget, relative to the original encoder at that level:
+auto strict = lzpb::compress<lzpb::level::balanced, lzpb::decode_goal::fast, 0>(source);
+// Unchanged safe decoder:
+bool ok = lzpb::decompress<8>(fast, destination);
+```
+
+The third argument is a percentage (0–1000), not percentage points of original size. The per-block output is also capped at `compress_bound(n)`. RAW can be selected when it fits the budget. The heuristic compares work estimates, not measured CPU cycles; profiles are experimental goals, not throughput guarantees. Speed goals may increase encoder work and may even slow decoding. They compare alternative greedy/Pareto parses (depending on encoder level) and penalize costly token shapes, extensions and overlapping copies. They use no architecture-specific instructions, runtime timing or decoder-side state. Lower encoder levels search fewer alternatives. Dense/ultra_dense remain compression levels rather than additional decode goals.
+
+```cpp
+lzpb::stream_writer<lzpb::level::balanced, 256 * 1024,
+                    lzpb::decode_goal::fast, 5> writer;
+auto archive = lzpb::pack<lzpb::level::balanced,
+                          lzpb::decode_goal::fast, 5>(source);
+```
+
+### v0.9 benchmark
+
+Same virtualized Intel Xeon Platinum 8573C, GCC 14.2, C++26 mode, Release (`-O3 -march=native`), independent 256 KiB chunks, seven interleaved timing rounds and byte-weighted aggregation. Eight datasets, 34 codecs/variants per dataset, all checked bitwise. The first six datasets and the final two were measured in separate invocations after the original run timed out; the final two datasets were regenerated with the same seeded generator. Throughput is MB/s, size is percent of original. The default balanced goal remains recommended; the experimental fast goals do not consistently improve the trade-off.
+
+| Encoder level | Decode goal | All MB/s | All size | Real MB/s | Real size |
+|---|---|---:|---:|---:|---:|
+| ultra_fast | balanced | 1,880 | 65.836% | 1,782 | 64.022% |
+| ultra_fast | fast | 1,849 | 65.893% | 1,631 | 64.022% |
+| ultra_fast | ultra_fast | 2,854 | 70.942% | 4,734 | 74.817% |
+| fast | balanced | 2,759 | 57.507% | 1,831 | 69.288% |
+| fast | fast | 2,639 | 58.230% | 1,830 | 69.288% |
+| fast | ultra_fast | 4,569 | 62.531% | 4,993 | 78.485% |
+| balanced | balanced | 4,073 | 49.978% | 3,158 | 53.189% |
+| balanced | fast | 2,788 | 53.256% | 2,008 | 59.128% |
+| balanced | ultra_fast | 3,999 | 60.640% | 3,807 | 74.917% |
+| dense | balanced | 1,835 | 49.630% | 1,061 | 52.446% |
+| dense | fast | 2,723 | 53.256% | 1,905 | 59.128% |
+| dense | ultra_fast | 3,825 | 60.640% | 3,427 | 74.917% |
+| ultra_dense | balanced | 1,735 | 49.619% | 995 | 52.422% |
+| ultra_dense | fast | 2,408 | 52.278% | 1,621 | 57.037% |
+| ultra_dense | ultra_fast | 3,967 | 60.640% | 3,691 | 74.917% |
+
+| Reference codec | All MB/s | All size | Real MB/s | Real size |
+|---|---:|---:|---:|---:|
+| LZ4-fast1 | 3,660 | 65.247% | 3,289 | 64.388% |
+| LZ4-fast4 | 3,795 | 68.542% | 3,354 | 71.080% |
+| LZ4-fast16 | 5,507 | 74.119% | 6,913 | 80.704% |
+| LZ4-HC12 | 2,986 | 54.929% | 2,640 | 52.876% |
+| ZXC-1 | 9,661 | 76.876% | 9,527 | 85.128% |
+| ZXC-2 | 7,812 | 71.625% | 6,271 | 74.298% |
+| ZXC-3 | 6,701 | 66.512% | 5,430 | 68.852% |
+| ZXC-4 | 5,194 | 61.047% | 3,899 | 57.794% |
+| ZXC-5 | 5,746 | 59.532% | 4,060 | 56.648% |
+| ZXC-6 | 5,330 | 53.051% | 3,915 | 54.589% |
+| ZXC-7 | 3,764 | 50.071% | 2,686 | 50.207% |
+| ZXC-7-F25 | 3,914 | 50.846% | 2,783 | 50.617% |
+| Zstd-1 | 863 | 49.740% | 664 | 49.920% |
+| Zstd-19 | 731 | 44.446% | 526 | 40.907% |
+
+See `results/benchmark-profiles-256.csv` and `results/summary-profiles.csv`. All eight CTest suites pass, including the new profile tests (420 goal/level/budget cases with two batch sizes, plus stream and archive checks). No new sanitizer or Windows/GCC 16.2 run.
+
+## Sequential streaming
+
+For files, network streams or custom I/O, `stream_writer<Level, ChunkSize>` and `stream_reader<BatchSize>` accept compile-time typed read/write callbacks. There are no virtual interfaces, no retained decoded history, and no global index. The writer emits a header, independent chunks and a terminator. The reader needs one reusable compressed-input span and one output span. RAW chunks can be read directly into the output without the compressed-input buffer.
+
+```cpp
+#include <lzpb.hpp>
+#include <fstream>
+#include <iostream>
+
+bool decode_file(std::istream& input, std::ostream& output) {
+    constexpr auto chunk = lzpb::default_chunk_size;
+    lzpb::bytes scratch(lzpb::compress_bound(chunk));
+    lzpb::bytes decoded(chunk);
+    auto read = [&](lzpb::output dst) {
+        return bool(input.read(reinterpret_cast<char*>(dst.data()),
+                               static_cast<std::streamsize>(dst.size())));
+    };
+    lzpb::stream_reader<8> reader;
+    if (reader.begin(read) != lzpb::stream_status::ok) return false;
+    for (;;) {
+        auto r = reader.next(read, scratch, decoded);
+        if (r.status == lzpb::stream_status::end) return true;
+        if (!r) return false;
+        if (!output.write(reinterpret_cast<const char*>(decoded.data()),
+                          static_cast<std::streamsize>(r.size))) return false;
+    }
+}
+```
+
+This example assumes the producer uses chunks at most 256 KiB. For arbitrary valid streams allocate up to `max_chunk_size`, or resize upon `need_input_buffer`/`need_output_buffer` and retry. A callback transfers exactly the supplied span or returns false. Partial or failed transfers are terminal. The linear format uses an 8-byte magic, followed by 8-byte little-endian `{compressed_size, raw_size}` headers and compressed payloads; a zero/zero header ends the stream. It does not require seeking. Each payload retains the previous block encoding. The new linear container is distinct from the existing indexed archive.
+
+Writing:
+
+```cpp
+lzpb::stream_writer<lzpb::level::balanced, 256 * 1024> writer;
+// write: bool(lzpb::view), transfers the entire span
+if (!writer.begin(write)) return false;
+for (auto chunk : chunks)
+    if (!writer.push(chunk, write)) return false;
+return writer.finish(write);
+```
+
+## Random access and memory mapping
+
+```cpp
+auto archive = lzpb::pack(source, 256 * 1024);
+auto mapped = lzpb::archive_view::open(archive);
+if (mapped) {
+    auto info = mapped->info(0);
+    // With an output span of exactly info->raw_size bytes:
+    // mapped->decode<8>(0, destination);
+    lzpb::archive_cursor<8> cursor(*mapped);
+    // cursor.next(destination) reads consecutive chunks, no payload copies.
+}
+```
+
+`archive_index::open(header_and_table, file_size)` allows random access using a `read_at(offset, span)` callback without mapping the whole file. Keep the table alive and immutable. `archive_view` validates the complete table once, then exposes independent payload spans via `compressed_chunk(i)`. A caller-owned thread pool can decode different chunks in parallel into disjoint destinations. The library does not create worker threads. The linear stream requires no index, but random access requires one. Independent chunks are the minimum unit of decoding; arbitrary byte ranges within a chunk require decoding from its beginning.
+
+## Build
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DTE_NATIVE=ON -DLZPB_BATCH_SIZE=8
+cmake --build build -j
+ctest --test-dir build --output-on-failure
+```
+
+Use CMake target `lzpb::lzpb`. Include `<lzpb.hpp>` and use namespace `lzpb`. Old `te::compression`/`te::lzpb` aliases remain only for source compatibility. `TE_NATIVE=ON` lets GCC/Clang target the host using `-march=native`; it is OFF by default for portable distribution. Use consistent compile flags across translation units. `TE_CXX_STANDARD=26` is the default, with 23 available for older toolchains. C++26 is not a requirement for using the core algorithms; no unsupported C++26 features are emulated. No ISA-specific code paths exist in the library.
+
+## Historical v0.8 benchmark
+
+Single-thread, independent 256 KiB blocks, Intel Xeon Platinum 8573C (virtualized), GCC 14.2, `-O3 -march=native`, C++26 mode. LZPB uses standard C++ only; LZ4 1.10.0, Zstd 1.5.7 and ZXC 1.1.0 use their supplied implementations. LZ4 and ZXC use safe block decoding. Seven interleaved timing rounds per dataset; median per dataset followed by byte-weighted aggregation. Output verified bitwise. Ratios exclude archive metadata. New measurements on v0.8, not estimates.
+
+The encoder and stored format are unchanged. v0.8 specializes all 33 integer widths at compile time, uses independent shifts for small widths, and copies contiguous periodic-template runs in bulk. Palette decoding combines four lookup results in a single portable word store. No SIMD intrinsics, ISA-specific branches or assembler. Sparse decoding retains the previous implementation because alternatives did not consistently improve it.
+
+### All eight datasets (three real, five synthetic)
+
+| Codec | Decode MB/s (higher is better) | Size (lower is better) |
+|---|---:|---:|
+| LZPB ultra-fast | 1,961 | 65.836% |
+| LZPB fast | 2,716 | 57.507% |
+| LZPB balanced | 4,065 | 49.978% |
+| LZPB dense | 1,928 | 49.630% |
+| LZPB ultra-dense | 1,875 | 49.619% |
+| LZ4-fast1 | 3,508 | 65.247% |
+| LZ4-fast4 | 3,637 | 68.542% |
+| LZ4-fast16 | 5,289 | 74.119% |
+| LZ4-HC3 | 2,913 | 56.693% |
+| LZ4-HC9 | 3,078 | 55.120% |
+| LZ4-HC12 | 3,047 | 54.929% |
+| Zstd-1 | 894 | 49.740% |
+| Zstd-19 | 681 | 44.446% |
+| ZXC-1 | 9,945 | 76.876% |
+| ZXC-2 | 7,173 | 71.625% |
+| ZXC-3 | 6,996 | 66.512% |
+| ZXC-4 | 5,774 | 61.047% |
+| ZXC-5 | 6,239 | 59.532% |
+| ZXC-6 | 5,840 | 53.051% |
+| ZXC-7 | 3,689 | 50.071% |
+| ZXC-7-F25 | 3,927 | 50.846% |
+
+### Real data only (Bash, Git, license text)
+
+| Codec | Decode MB/s (higher is better) | Size (lower is better) |
+|---|---:|---:|
+| LZPB ultra-fast | 1,802 | 64.022% |
+| LZPB fast | 1,736 | 69.288% |
+| LZPB balanced | 3,161 | 53.189% |
+| LZPB dense | 1,112 | 52.446% |
+| LZPB ultra-dense | 1,074 | 52.422% |
+| LZ4-fast1 | 3,079 | 64.388% |
+| LZ4-fast4 | 3,134 | 71.080% |
+| LZ4-fast16 | 6,363 | 80.704% |
+| LZ4-HC3 | 2,557 | 54.662% |
+| LZ4-HC9 | 2,705 | 53.049% |
+| LZ4-HC12 | 2,648 | 52.876% |
+| Zstd-1 | 667 | 49.920% |
+| Zstd-19 | 473 | 40.907% |
+| ZXC-1 | 9,161 | 85.128% |
+| ZXC-2 | 5,451 | 74.298% |
+| ZXC-3 | 5,565 | 68.852% |
+| ZXC-4 | 4,103 | 57.794% |
+| ZXC-5 | 4,368 | 56.648% |
+| ZXC-6 | 4,246 | 54.589% |
+| ZXC-7 | 2,530 | 50.207% |
+| ZXC-7-F25 | 2,622 | 50.617% |
+
+The mixed-corpus balanced result exceeds LZ4 and ZXC 7 in decode speed and yields smaller payloads in this run. On real files, ZXC 7 still produces smaller payloads; ZXC 1 remains much faster. Synthetic results are not a substitute for game asset tests. The VM exhibits run-to-run variance. No claim of superiority on arbitrary data.
+
+Reproduce with `-DTE_BUILD_BENCH=ON -DTE_BENCH_ZXC=ON -DZXC_INCLUDE=/path/to/zxc/include -DZXC_LIB=/path/to/libzxc.a`. LZ4, Zstd and zlib are benchmark-only dependencies; ZXC is not bundled. Run `te_bench` with optional filenames, or its default Linux corpus; `TE_CHUNK=262144` sets the chunk size. See `results/benchmark-v08-native-256.csv` and `results/summary.csv` for details.
+
+### GCC optimization study
+
+`bench/compare_previous.cpp` compares v0.7 and v0.8 in the same process, decoding identical v0.7 blocks, alternating order and taking nine medians per dataset. Build with:
+
+```sh
+g++ -std=c++26 -O3 -march=native -Iinclude bench/compare_previous.cpp -o compare
+./compare
+```
+
+For vectorization diagnostics add `-fopt-info-vec-optimized=vectorization.txt`. GCC reports vectorized 16-byte and 32-byte loops in the unpacker. An experimental `std::views::iota` version of its short loops did not improve the paired result reliably, so ordinary loops were retained. No assumption that ranges automatically vectorize a dependent LZ stream.
+
+### Paired compiler profiles
+
+| Profile | v0.7 decode MB/s | v0.8 decode MB/s | Change |
+|---|---:|---:|---:|
+| `-O3 -march=native` | 3,424 | 3,632 | +6.1% |
+| Same, `-fno-tree-loop-vectorize -fno-tree-slp-vectorize` | 3,186 | 4,044 | +26.9% |
+| Same O3, `-flto=auto -fipa-pta -funroll-loops` | 2,659 | 3,111 | +17.0% |
+
+These separate runs use identical encoded blocks within each profile. VM variance is large; cross-profile throughput alone is not proof of an optimization benefit. The changes improve the periodic decoder independently of vectorization. Retain normal O3 as the baseline, and test deployment-specific options on physical hardware. See `results/paired-v07-v08-*.csv`, `results/experiment-ranges.csv`, `results/experiment-for-loop.csv` and `results/gcc-vectorization.txt`. The final O3 paired run improved total throughput by 6.1%, but regressed real-file throughput by 9.5% in that run; a preceding paired prototype run showed +18.5% total and +2.9% real-file throughput. The difference is not stable enough to claim a general real-file gain. Both versions decode identical payloads; the LZ token decoder itself was not changed.
+
+## Verification and limitations
+
+All seven CTest suites pass on v0.8 without manual ISA-specific source code (GCC 14.2, GNU C++26 mode, Release, native target): block roundtrips, archive random access/concurrency, forced modes, naming, configurable batch, and linear stream/partial I/O checks, plus 524 portable decoder edge cases. These 524 cases also pass with ASan and UBSan. No full C++26 conformance, Windows, GCC 16.2, ARM or RISC-V verification, real game asset benchmarking, or production security audit. The project is experimental. See `results/ctest-v08.txt` and `RESEARCH.md`.

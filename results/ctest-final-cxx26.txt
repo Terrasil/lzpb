@@ -1,0 +1,18 @@
+Internal ctest changing into directory: /tmp/lzpb-final-portable
+Test project /tmp/lzpb-final-portable
+    Start 1: test
+1/6 Test #1: test .............................   Passed    8.97 sec
+    Start 2: archive
+2/6 Test #2: archive ..........................   Passed    0.25 sec
+    Start 3: modes
+3/6 Test #3: modes ............................   Passed    0.06 sec
+    Start 4: naming
+4/6 Test #4: naming ...........................   Passed    0.01 sec
+    Start 5: batch
+5/6 Test #5: batch ............................   Passed    0.31 sec
+    Start 6: stream
+6/6 Test #6: stream ...........................   Passed    0.13 sec
+
+100% tests passed, 0 tests failed out of 6
+
+Total Test time (real) =   9.74 sec
