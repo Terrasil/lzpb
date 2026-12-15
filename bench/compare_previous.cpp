@@ -1,6 +1,6 @@
 #define lzpb lzpb_old
 #define te te_old
-#include "reference/v07_block.hpp"
+#include "reference/v09_block.hpp"
 #undef lzpb
 #undef te
 #include <lzpb/block.hpp>

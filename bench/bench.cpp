@@ -1,3 +1,8 @@
+#define lzpb lzpb_v09
+#define te te_v09
+#include "reference/v09_block.hpp"
+#undef lzpb
+#undef te
 #include <lzpb/block.hpp>
 #include <lz4.h>
 #ifdef TE_BENCH_ZXC
@@ -31,6 +36,8 @@ int main(int argc,char** argv){std::vector<std::pair<std::string,bytes>> data;st
  bytes a(1<<18);for(auto&x:a)x=byte(r());data.emplace_back("random",a);for(auto&x:a)x=byte(r()%16);data.emplace_back("palette16",a);for(auto&x:a)x=r()%16?0:byte(r());data.emplace_back("sparse",a);for(size_t i=0;i<a.size();i+=4){unsigned v=(unsigned(i/4)%1024)+r()%8;for(int j=0;j<4;++j)a[i+j]=byte(v>>(8*j));}data.emplace_back("uint32-grid",a);for(size_t i=0;i<a.size();++i)a[i]=(i%64<32)?byte(i%32):byte(r());data.emplace_back("mixed-repeat",a);}
  std::vector<codec> c;
  for(auto [name,lev]:std::initializer_list<std::pair<const char*,level>>{{"te-ultra-fast",level::ultra_fast},{"te-fast",level::fast},{"te-balanced",level::balanced},{"te-dense",level::dense},{"te-ultra-dense",level::ultra_dense}})c.push_back({name,[=](view s){return compress(s,lev);},[](view s,output o){return decompress(s,o);}});
+ c.push_back({"LZPB-v09-balanced",[](view s){return lzpb_v09::compress<lzpb_v09::level::balanced>(s);},[](view s,output o){return lzpb_v09::decompress<8>(s,o);}});
+ if(std::getenv("LZPB_ALL_PROFILES")){
  c.push_back({"LZPB-ultra_fast-decode-fast",[](view s){return compress<level::ultra_fast,decode_goal::fast>(s);},[](view s,output o){return decompress(s,o);}});
  c.push_back({"LZPB-ultra_fast-decode-ultra_fast",[](view s){return compress<level::ultra_fast,decode_goal::ultra_fast>(s);},[](view s,output o){return decompress(s,o);}});
  c.push_back({"LZPB-fast-decode-fast",[](view s){return compress<level::fast,decode_goal::fast>(s);},[](view s,output o){return decompress(s,o);}});
@@ -41,6 +48,7 @@ int main(int argc,char** argv){std::vector<std::pair<std::string,bytes>> data;st
  c.push_back({"LZPB-dense-decode-ultra_fast",[](view s){return compress<level::dense,decode_goal::ultra_fast>(s);},[](view s,output o){return decompress(s,o);}});
  c.push_back({"LZPB-ultra_dense-decode-fast",[](view s){return compress<level::ultra_dense,decode_goal::fast>(s);},[](view s,output o){return decompress(s,o);}});
  c.push_back({"LZPB-ultra_dense-decode-ultra_fast",[](view s){return compress<level::ultra_dense,decode_goal::ultra_fast>(s);},[](view s,output o){return decompress(s,o);}});
+ }
  c.push_back({"te-balanced-Batch8-only",[](view s){return compress_base(s,level::balanced);},[](view s,output o){return decompress(s,o);}});
  c.push_back({"LZ77-reference",lz77ref,lz77dec});
  for(int acc:{1,4,16})c.push_back({"LZ4-fast"+std::to_string(acc),[=](view s){bytes b(LZ4_compressBound(int(s.size())));int n=LZ4_compress_fast((const char*)s.data(),(char*)b.data(),int(s.size()),int(b.size()),acc);if(n<=0)throw std::runtime_error("lz4");b.resize(n);return b;},[](view s,output o){return LZ4_decompress_safe((const char*)s.data(),(char*)o.data(),int(s.size()),int(o.size()))==int(o.size());}});

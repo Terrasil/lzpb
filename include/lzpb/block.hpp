@@ -143,11 +143,18 @@ inline bool periodic_decode(view s,output o) noexcept {
 inline bytes sparse2_encode(view s) {
  bytes r{byte(mode::sparse2)};for(std::size_t i=0;i<s.size();i+=64){auto n=std::min<std::size_t>(64,s.size()-i),at=r.size();r.push_back(0);unsigned group=0;std::array<byte,64> values{};unsigned k=0;for(unsigned j=0;j<n;j+=8){unsigned mask=0;for(unsigned b=0;b<8&&j+b<n;++b)if(auto v=s[i+j+b]){mask|=1u<<b;values[k++]=v;}if(mask){group|=1u<<(j/8);r.push_back(byte(mask));}}r[at]=byte(group);r.insert(r.end(),values.begin(),values.begin()+k);}return r;
 }
+inline constexpr auto sparse_group_table=[] consteval {
+ std::array<std::array<unsigned char,8>,256> a{};
+ for(unsigned m=0;m<256;++m){unsigned rank=0;for(unsigned j=0;j<8;++j)if(m&(1u<<j))a[m][rank++]=static_cast<unsigned char>(8*j);}
+ return a;
+}();
 inline bool sparse2_decode(view s,output o) noexcept {
  std::size_t p=0;for(std::size_t i=0;i<o.size();i+=64){auto n=std::min<std::size_t>(64,o.size()-i);if(p==s.size())return false;unsigned group=s[p++];auto m=std::size_t(std::popcount(group));if(m>s.size()-p)return false;std::uint64_t mask=0;
- while(group){auto j=std::countr_zero(group);mask|=std::uint64_t(s[p++])<<(j*8);group&=group-1;}
- auto k=std::size_t(std::popcount(mask));if(k>s.size()-p||(n<64&&(mask>>n)))return false;
- std::memset(o.data()+i,0,n);while(mask){auto j=std::countr_zero(mask);o[i+j]=s[p++];mask&=mask-1;}}
+ if(m==1)mask=std::uint64_t(s[p])<<(std::countr_zero(group)*8);
+ else for(std::size_t j=0;j<m;++j)mask|=std::uint64_t(s[p+j])<<sparse_group_table[group][j];
+ p+=m;auto k=std::size_t(std::popcount(mask));if(k>s.size()-p||(n<64&&(mask>>n)))return false;
+ if(n==64)std::memset(o.data()+i,0,64);else std::memset(o.data()+i,0,n);
+ while(mask){auto j=std::countr_zero(mask);o[i+j]=s[p++];mask&=mask-1;}}
  return p==s.size();
 }
 inline bytes for_encode(view s) {
@@ -213,14 +220,10 @@ inline void unpack_dispatch(unsigned w,const byte* p,byte* dst,std::uint32_t bas
  }
 }
 inline bool for_decode(view s,output o) noexcept {
- if(o.empty()||o.size()%4)return false;std::size_t p=0;
- for(std::size_t i=0;i<o.size();i+=64){auto n=std::min<std::size_t>(16,(o.size()-i)/4);if(s.size()-p<5)return false;unsigned w=s[p++];if(w>32)return false;auto base=get32(s.data()+p);p+=4;auto nb=(n*w+7)/8;if(nb>s.size()-p)return false;
- if(n==16){
-  if(w==5)unpack16<5>(s.data()+p,o.data()+i,base);
-  else if(w==4)unpack16<4>(s.data()+p,o.data()+i,base);
-  else unpack_dispatch(w,s.data()+p,o.data()+i,base);
-  p+=nb;continue;}
- std::uint64_t mask=(std::uint64_t(1)<<w)-1,acc=0;unsigned bits=0;for(unsigned j=0;j<n;++j){while(bits<w){acc|=std::uint64_t(s[p++])<<bits;bits+=8;}store_unpacked32(o.data()+i+j*4,base+std::uint32_t(acc&mask));acc>>=w;bits-=w;}}
+ if(o.empty()||o.size()%4)return false;std::size_t p=0,i=0;
+ for(;o.size()-i>=64;i+=64){if(s.size()-p<5)return false;unsigned w=s[p];if(w>32)return false;std::size_t nb=5+2*w;if(nb>s.size()-p)return false;auto base=get32(s.data()+p+1);auto* src=s.data()+p+5;auto* dst=o.data()+i;
+ if(w==5)unpack16<5>(src,dst,base);else if(w==4)unpack16<4>(src,dst,base);else unpack_dispatch(w,src,dst,base);p+=nb;}
+ if(i<o.size()){auto n=(o.size()-i)/4;if(s.size()-p<5)return false;unsigned w=s[p++];if(w>32)return false;auto base=get32(s.data()+p);p+=4;auto nb=(n*w+7)/8;if(nb>s.size()-p)return false;std::uint64_t mask=(std::uint64_t(1)<<w)-1,acc=0;unsigned bits=0;for(unsigned j=0;j<n;++j){while(bits<w){acc|=std::uint64_t(s[p++])<<bits;bits+=8;}store_unpacked32(o.data()+i+j*4,base+std::uint32_t(acc&mask));acc>>=w;bits-=w;}}
  return p==s.size();
 }
 inline void copy_match(byte* dst,std::size_t len,std::size_t d) noexcept {

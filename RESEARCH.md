@@ -55,3 +55,13 @@ Primary namespace `lzpb`, compile-time level and batch configuration, sequential
 ## v0.9 independent encoder goals
 
 Experimental static cost ranking for alternative existing encodings; not a calibrated cycle model. Default balanced unchanged. The new fast goal regressed on real files in this run; the ultra-fast goal traded larger payloads for increased real-file throughput. Do not equate profile names with measured speed. See README and `results/summary-profiles.csv`.
+
+
+## v0.10 standard C++ decoder study
+
+- Retain the v0.9 encoder, bounded Pareto-style parsing, format, default Batch8 and independent chunk APIs. No hand-coded SIMD, intrinsics, assembler or processor-specific branches.
+- Sparse2: an immutable 2 KiB table of shifts is generated with `consteval`. A single active group uses `std::countr_zero`; other groups rebuild the mask using indexed shifts. Fixed-size zero fill for complete output groups. This adds no mutable state or per-chunk allocations.
+- Frame-of-reference: separate full 16-value groups from the final partial group to simplify the hot loop. Preserve all bounds checks and all 33 supported widths.
+- Experiments (see `results/decoder-variants*.csv`): explicit short-circuit fold unrolling, independent bit extraction variants, smaller palette, `std::ranges::copy` with static-extent `span`, `std::ranges::transform`, alternative pointer loops, run patching, and doubling copies. Individual wins did not consistently survive integration; the final build retains the original palette and LZ hot path. The earlier combined candidate and its measurements are retained only for comparison.
+- `bench/run_pgo.sh` trains with separate ELF/text samples and a distinct random seed. PGO did not improve the two evaluation runs of the first combined candidate; the library does not force any PGO or architecture flags. The `std::assume_aligned` precondition is not part of the public API, and assuming it would be unsafe. `[[assume]]` is not used to remove validation.
+- Experimental source headers in `bench/reference` are not part of the public API. The final implementation is `include/lzpb/block.hpp`.

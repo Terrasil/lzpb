@@ -1,6 +1,43 @@
 # LZPB
 
-**Lempel-Ziv Pareto Batch** — header-only, cross-platform lossless compression for independent chunks, sequential streaming and random access. Version 0.9.0.
+**Lempel-Ziv Pareto Batch** — header-only, cross-platform lossless compression for independent chunks, sequential streaming and random access. Version 0.10.0.
+
+## Current v0.10 benchmark and decoder changes
+
+The active version retains the v0.9 encoder, profiles, wire format, and configurable Batch8. Two decoder changes survived the experiments: a shared immutable 2 KiB `consteval` lookup table for sparse group masks and a separate loop for complete frame-of-reference groups. No per-chunk scratch allocation, extra output padding, ISA-specific code, or alignment assumption has been added. `std::ranges::copy`, explicit fold-expression unrolling, and the smaller palette table were rejected after the combined experiment. PGO measurements of the first candidate did not justify enabling it by default.
+
+Final benchmark: virtualized Intel Xeon Platinum 8573C, GCC 14.2, GNU C++26 mode, Release `-O3 -march=native`, CPU affinity 2, one thread, independent 256 KiB chunks, seven rotated measurements per dataset, eight datasets (three real Linux files and five synthetic datasets), 200 codec/dataset combinations, verified bitwise. MB/s uses decimal bytes; aggregation is total output bytes divided by summed median decode times. LZ4 1.10.0, ZXC 1.1 source supplied by the user, Zstd 1.5.7. ZXC uses its safe block API. Tables compare block payloads, not archive overhead or I/O. Other codecs use their normal optimized implementations.
+
+| Codec | All decode MB/s | All size | Real decode MB/s | Real size |
+|---|---:|---:|---:|---:|
+| LZPB Ultra Fast | 1,953 | 65.836% | 1,832 | 64.022% |
+| LZPB Fast | 2,855 | 57.507% | 1,848 | 69.288% |
+| LZPB Balanced v0.10 | 4,098 | 49.978% | 3,105 | 53.189% |
+| LZPB Dense | 1,798 | 49.630% | 1,017 | 52.446% |
+| LZPB Ultra Dense | 1,843 | 49.619% | 1,046 | 52.422% |
+| LZPB Balanced v0.9 | 3,971 | 49.978% | 3,244 | 53.189% |
+| LZ4-fast1 | 3,529 | 65.247% | 3,216 | 64.388% |
+| LZ4-fast4 | 3,822 | 68.542% | 3,326 | 71.080% |
+| LZ4-fast16 | 5,373 | 74.119% | 6,405 | 80.704% |
+| LZ4-HC3 | 2,874 | 56.693% | 2,697 | 54.662% |
+| LZ4-HC9 | 3,105 | 55.120% | 2,714 | 53.049% |
+| LZ4-HC12 | 3,019 | 54.929% | 2,742 | 52.876% |
+| ZXC-1 | 9,996 | 76.876% | 9,850 | 85.128% |
+| ZXC-2 | 7,628 | 71.625% | 6,025 | 74.298% |
+| ZXC-3 | 7,018 | 66.512% | 6,027 | 68.852% |
+| ZXC-4 | 5,881 | 61.047% | 4,240 | 57.794% |
+| ZXC-5 | 6,317 | 59.532% | 4,584 | 56.648% |
+| ZXC-6 | 5,828 | 53.051% | 4,404 | 54.589% |
+| ZXC-7 | 3,760 | 50.071% | 2,617 | 50.207% |
+| ZXC-7-F25 | 4,051 | 50.846% | 2,819 | 50.617% |
+| Zstd-1 | 885 | 49.740% | 670 | 49.920% |
+| Zstd-19 | 739 | 44.446% | 538 | 40.907% |
+
+The separate paired decoder-only test (`results/paired-v09-v10-O3.csv`, nine alternating measurements per dataset, same precompressed blocks) measured 4,097 → 4,137 MB/s overall (+0.97%) and 3,218 → 3,165 MB/s on real files (−1.63%). Sparse data improved from 3,480 to 4,080 MB/s (+17.25%). The final competitor run gave +3.19% overall over v0.9, but −4.28% on real files. VM variance prevents declaring a general speedup. The size of balanced blocks is unchanged at 49.978%. LZPB is not faster than ZXC 1, and is slightly slower than LZ4 on the real subset of the final competitor run.
+
+Reproduce the focused experiments with `g++ -std=c++2c -O3 -march=native bench/decoder_variants.cpp -o decoder_variants` (also `decoder_variants_extra.cpp`); `bench/compare_previous.cpp` requires `-Iinclude`. The PGO script is optional, GCC-specific and Linux-oriented; its saved measurements are for the first candidate, not the final release. See `results/decoder-variants.csv`, `results/decoder-variants-extra.csv`, `results/paired-v09-v10-ranges-candidate.csv`, `results/benchmark-v10-native-256.csv`, `results/summary-v10.csv`, and `results/gcc-vectorization-v10.txt`. Earlier results are historical, not current measurements.
+
+All 8 final CTest suites pass. ASan+UBSan pass 1,548 portable decoder edge cases, including all 256 group-mask layouts with four different per-group mask patterns, checked on unaligned output and truncated payloads. Windows/GCC 16.2, other CPU architectures, actual game assets and cache-cold streaming remain untested. No production security audit.
 
 ## Design
 
@@ -66,7 +103,7 @@ auto archive = lzpb::pack<lzpb::level::balanced,
                           lzpb::decode_goal::fast, 5>(source);
 ```
 
-### v0.9 benchmark
+### Historical v0.9 benchmark
 
 Same virtualized Intel Xeon Platinum 8573C, GCC 14.2, C++26 mode, Release (`-O3 -march=native`), independent 256 KiB chunks, seven interleaved timing rounds and byte-weighted aggregation. Eight datasets, 34 codecs/variants per dataset, all checked bitwise. The first six datasets and the final two were measured in separate invocations after the original run timed out; the final two datasets were regenerated with the same seeded generator. Throughput is MB/s, size is percent of original. The default balanced goal remains recommended; the experimental fast goals do not consistently improve the trade-off.
 
@@ -235,7 +272,7 @@ The encoder and stored format are unchanged. v0.8 specializes all 33 integer wid
 
 The mixed-corpus balanced result exceeds LZ4 and ZXC 7 in decode speed and yields smaller payloads in this run. On real files, ZXC 7 still produces smaller payloads; ZXC 1 remains much faster. Synthetic results are not a substitute for game asset tests. The VM exhibits run-to-run variance. No claim of superiority on arbitrary data.
 
-Reproduce with `-DTE_BUILD_BENCH=ON -DTE_BENCH_ZXC=ON -DZXC_INCLUDE=/path/to/zxc/include -DZXC_LIB=/path/to/libzxc.a`. LZ4, Zstd and zlib are benchmark-only dependencies; ZXC is not bundled. Run `te_bench` with optional filenames, or its default Linux corpus; `TE_CHUNK=262144` sets the chunk size. See `results/benchmark-v08-native-256.csv` and `results/summary.csv` for details.
+Reproduce with `-DTE_BUILD_BENCH=ON -DTE_BENCH_ZXC=ON -DZXC_INCLUDE=/path/to/zxc/include -DZXC_LIB=/path/to/libzxc.a`. LZ4, Zstd and zlib are benchmark-only dependencies; ZXC is not bundled. Run `te_bench` with optional filenames, or its default Linux corpus; set `LZPB_ALL_PROFILES=1` to include all encoder/decode-goal combinations; `TE_CHUNK=262144` sets the chunk size. See `results/benchmark-v08-native-256.csv` and `results/summary.csv` for details.
 
 ### GCC optimization study
 

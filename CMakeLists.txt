@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(LZPB VERSION 0.9.0 LANGUAGES CXX)
+project(LZPB VERSION 0.10.0 LANGUAGES CXX)
 add_library(te_compression INTERFACE)
 add_library(te::compression ALIAS te_compression)
 add_library(lzpb::lzpb ALIAS te_compression)
