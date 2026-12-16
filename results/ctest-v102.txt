@@ -1,0 +1,59 @@
+-- The CXX compiler identification is GNU 14.2.0
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
+-- Found Threads: TRUE
+-- Configuring done (0.6s)
+-- Generating done (0.0s)
+-- Build files have been written to: /tmp/lzpb102test
+[  6%] Building CXX object CMakeFiles/te_archive.dir/tests/archive.cpp.o
+[ 12%] Building CXX object CMakeFiles/te_modes.dir/tests/modes.cpp.o
+[ 18%] Building CXX object CMakeFiles/te_test.dir/tests/test.cpp.o
+[ 25%] Building CXX object CMakeFiles/te_naming.dir/tests/naming.cpp.o
+[ 31%] Linking CXX executable te_naming
+[ 31%] Built target te_naming
+[ 37%] Building CXX object CMakeFiles/te_batch.dir/tests/batch.cpp.o
+[ 43%] Linking CXX executable te_modes
+[ 43%] Built target te_modes
+[ 50%] Building CXX object CMakeFiles/te_stream.dir/tests/stream.cpp.o
+[ 56%] Linking CXX executable te_archive
+[ 56%] Built target te_archive
+[ 62%] Building CXX object CMakeFiles/te_portable.dir/tests/portable.cpp.o
+[ 68%] Linking CXX executable te_test
+[ 68%] Built target te_test
+[ 75%] Building CXX object CMakeFiles/te_profiles.dir/tests/profiles.cpp.o
+[ 81%] Linking CXX executable te_portable
+[ 81%] Built target te_portable
+[ 87%] Linking CXX executable te_profiles
+[ 87%] Built target te_profiles
+[ 93%] Linking CXX executable te_stream
+[ 93%] Built target te_stream
+[100%] Linking CXX executable te_batch
+[100%] Built target te_batch
+Internal ctest changing into directory: /tmp/lzpb102test
+Test project /tmp/lzpb102test
+    Start 1: test
+1/8 Test #1: test .............................   Passed    8.33 sec
+    Start 2: archive
+2/8 Test #2: archive ..........................   Passed    0.24 sec
+    Start 3: modes
+3/8 Test #3: modes ............................   Passed    0.02 sec
+    Start 4: naming
+4/8 Test #4: naming ...........................   Passed    0.00 sec
+    Start 5: batch
+5/8 Test #5: batch ............................   Passed    0.16 sec
+    Start 6: stream
+6/8 Test #6: stream ...........................   Passed    0.13 sec
+    Start 7: portable
+7/8 Test #7: portable .........................   Passed    0.01 sec
+    Start 8: profiles
+8/8 Test #8: profiles .........................   Passed    0.11 sec
+
+100% tests passed, 0 tests failed out of 8
+
+Total Test time (real) =   9.01 sec
+EXIT:0

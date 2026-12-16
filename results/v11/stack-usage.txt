@@ -1,0 +1,38 @@
+include/lzpb/block.hpp:528:13:I = {0, 1, 2, 3, 4, 5, 6, 7}]	8	static
+include/lzpb/block.hpp:528:13:I = {0, 1, 2, 3, 4, 5, 6, 7}]	8	static
+include/lzpb/block.hpp:528:13:I = {0, 1, 2, 3, 4, 5, 6, 7}]	8	static
+include/lzpb/block.hpp:528:13:I = {0, 1, 2, 3, 4, 5, 6, 7}]	8	static
+include/lzpb/block.hpp:528:13:I = {0, 1, 2, 3, 4, 5, 6, 7}]	8	static
+include/lzpb/block.hpp:528:13:I = {0, 1, 2, 3, 4, 5, 6, 7}]	8	static
+include/lzpb/block.hpp:528:13:I = {0, 1, 2, 3, 4, 5, 6, 7}]	8	static
+include/lzpb/block.hpp:528:13:I = {0, 1, 2, 3, 4, 5, 6, 7}]	8	static
+include/lzpb/block.hpp:542:13:I = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}]	8	static
+include/lzpb/block.hpp:542:13:I = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}]	8	static
+include/lzpb/block.hpp:542:13:I = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}]	8	static
+include/lzpb/block.hpp:542:13:I = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}]	24	static
+include/lzpb/block.hpp:556:13:void lzpb::detail::unpack_dispatch(unsigned int, const lzpb::byte*, lzpb::byte*, uint32_t)	128	static
+include/lzpb/block.hpp:659:13:bool lzpb::detail::for_decode(lzpb::view, lzpb::output)	128	static
+include/lzpb/block.hpp:863:13:bool lzpb::detail::decode_short(lzpb::view, lzpb::output)	192	static
+include/lzpb/block.hpp:742:64:bool lzpb::detail::decode_bulk(lzpb::view, lzpb::output) [with bool compact = false; unsigned int Batch = 8; bool Wide = true]	192	static
+include/lzpb/block.hpp:742:64:bool lzpb::detail::decode_bulk(lzpb::view, lzpb::output) [with bool compact = true; unsigned int Batch = 8; bool Wide = true]	192	static
+include/lzpb/entropy.inl:92:40:bool lzpb::detail::entropy::unpack_section(lzpb::view&, lzpb::byte*, std::size_t) [with unsigned int Stride = 1]	5760	static
+include/lzpb/entropy.inl:92:40:bool lzpb::detail::entropy::unpack_section(lzpb::view&, lzpb::byte*, std::size_t) [with unsigned int Stride = 2]	5696	static
+include/lzpb/paired.inl:224:13:bool lzpb::detail::paired::kernel(const unsigned int*, const unsigned int*, lzpb::view, lzpb::output, std::size_t, std::size_t, std::size_t, const lzpb::byte*) [with unsigned int W = 16; unsigned int L = 32; bool Local = true; unsigned int Batch = 8]	192	static
+include/lzpb/paired.inl:224:13:bool lzpb::detail::paired::kernel(const unsigned int*, const unsigned int*, lzpb::view, lzpb::output, std::size_t, std::size_t, std::size_t, const lzpb::byte*) [with unsigned int W = 32; unsigned int L = 32; bool Local = true; unsigned int Batch = 8]	192	static
+include/lzpb/paired.inl:224:13:bool lzpb::detail::paired::kernel(const unsigned int*, const unsigned int*, lzpb::view, lzpb::output, std::size_t, std::size_t, std::size_t, const lzpb::byte*) [with unsigned int W = 64; unsigned int L = 32; bool Local = true; unsigned int Batch = 8]	192	static
+include/lzpb/paired.inl:224:13:bool lzpb::detail::paired::kernel(const unsigned int*, const unsigned int*, lzpb::view, lzpb::output, std::size_t, std::size_t, std::size_t, const lzpb::byte*) [with unsigned int W = 16; unsigned int L = 16; bool Local = true; unsigned int Batch = 8]	192	static
+include/lzpb/paired.inl:224:13:bool lzpb::detail::paired::kernel(const unsigned int*, const unsigned int*, lzpb::view, lzpb::output, std::size_t, std::size_t, std::size_t, const lzpb::byte*) [with unsigned int W = 32; unsigned int L = 16; bool Local = true; unsigned int Batch = 8]	192	static
+include/lzpb/paired.inl:224:13:bool lzpb::detail::paired::kernel(const unsigned int*, const unsigned int*, lzpb::view, lzpb::output, std::size_t, std::size_t, std::size_t, const lzpb::byte*) [with unsigned int W = 64; unsigned int L = 16; bool Local = true; unsigned int Batch = 8]	192	static
+include/lzpb/paired.inl:224:13:bool lzpb::detail::paired::kernel(const unsigned int*, const unsigned int*, lzpb::view, lzpb::output, std::size_t, std::size_t, std::size_t, const lzpb::byte*) [with unsigned int W = 16; unsigned int L = 64; bool Local = false; unsigned int Batch = 8]	192	static
+include/lzpb/paired.inl:224:13:bool lzpb::detail::paired::kernel(const unsigned int*, const unsigned int*, lzpb::view, lzpb::output, std::size_t, std::size_t, std::size_t, const lzpb::byte*) [with unsigned int W = 32; unsigned int L = 64; bool Local = false; unsigned int Batch = 8]	192	static
+include/lzpb/paired.inl:224:13:bool lzpb::detail::paired::kernel(const unsigned int*, const unsigned int*, lzpb::view, lzpb::output, std::size_t, std::size_t, std::size_t, const lzpb::byte*) [with unsigned int W = 64; unsigned int L = 64; bool Local = false; unsigned int Batch = 8]	192	static
+include/lzpb/paired.inl:224:13:bool lzpb::detail::paired::kernel(const unsigned int*, const unsigned int*, lzpb::view, lzpb::output, std::size_t, std::size_t, std::size_t, const lzpb::byte*) [with unsigned int W = 16; unsigned int L = 32; bool Local = false; unsigned int Batch = 8]	192	static
+include/lzpb/paired.inl:224:13:bool lzpb::detail::paired::kernel(const unsigned int*, const unsigned int*, lzpb::view, lzpb::output, std::size_t, std::size_t, std::size_t, const lzpb::byte*) [with unsigned int W = 32; unsigned int L = 32; bool Local = false; unsigned int Batch = 8]	192	static
+include/lzpb/paired.inl:224:13:bool lzpb::detail::paired::kernel(const unsigned int*, const unsigned int*, lzpb::view, lzpb::output, std::size_t, std::size_t, std::size_t, const lzpb::byte*) [with unsigned int W = 64; unsigned int L = 32; bool Local = false; unsigned int Batch = 8]	192	static
+include/lzpb/paired.inl:224:13:bool lzpb::detail::paired::kernel(const unsigned int*, const unsigned int*, lzpb::view, lzpb::output, std::size_t, std::size_t, std::size_t, const lzpb::byte*) [with unsigned int W = 16; unsigned int L = 16; bool Local = false; unsigned int Batch = 8]	192	static
+include/lzpb/paired.inl:224:13:bool lzpb::detail::paired::kernel(const unsigned int*, const unsigned int*, lzpb::view, lzpb::output, std::size_t, std::size_t, std::size_t, const lzpb::byte*) [with unsigned int W = 32; unsigned int L = 16; bool Local = false; unsigned int Batch = 8]	192	static
+include/lzpb/paired.inl:224:13:bool lzpb::detail::paired::kernel(const unsigned int*, const unsigned int*, lzpb::view, lzpb::output, std::size_t, std::size_t, std::size_t, const lzpb::byte*) [with unsigned int W = 64; unsigned int L = 16; bool Local = false; unsigned int Batch = 8]	192	static
+include/lzpb/paired.inl:300:13:bool lzpb::detail::paired::dispatch(unsigned int, unsigned int, lzpb::view, lzpb::output, std::size_t, std::size_t, std::size_t, const lzpb::byte*, lzpb::view) [with unsigned int Batch = 8]	2192	dynamic,bounded
+include/lzpb/paired.inl:335:13:bool lzpb::detail::paired::unpack_and_run(unsigned int, unsigned int, lzpb::view, lzpb::output, std::size_t, std::size_t, std::size_t, const lzpb::byte*, lzpb::view) [with unsigned int Batch = 8]	65712	dynamic,bounded
+include/lzpb/entropy.inl:219:39:bool lzpb::detail::entropy::decode(lzpb::view, lzpb::output) [with unsigned int Batch = 8]	262528	dynamic,bounded
+include/lzpb/block.hpp:1281:57:bool lzpb::decompress(view, output) [with unsigned int BatchSize = 8]	1208	dynamic,bounded

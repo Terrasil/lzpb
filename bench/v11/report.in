@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="pl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LZPB 0.11.0 | Dekompresja i rozmiar</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#142d40;background:#f3f6f7;font:15px/1.5 system-ui,sans-serif}
+main{max-width:1180px;padding:36px 24px;margin:auto}h1{font-size:clamp(26px,3.8vw,42px);line-height:1.13;letter-spacing:-.04em;margin:8px 0 14px}
+h2{font-size:19px;margin:0 0 10px}p{margin:5px 0 12px;color:#425870}header small{font-weight:750;color:#09685e;letter-spacing:.13em}
+.controls{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin:24px 0 16px}
+label{font-weight:650;font-size:13px;flex:1;min-width:175px}
+select{display:block;width:100%;margin-top:5px;padding:10px 24px 10px 12px;color:inherit;font:inherit;border:1px solid #becbd4;background:#fff;border-radius:7px}
+label:first-child{flex:1.45}label.last{display:flex;align-items:center;gap:6px;min-height:44px;min-width:142px;flex:0 1 auto}
+input{accent-color:#077466;width:16px;height:16px}select:focus-visible,input:focus-visible{outline:3px solid #12a390}
+.panel{border:1px solid #d5e0e6;border-radius:12px;background:white;overflow:hidden}
+.banner{background:#102e42;color:#fff;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;padding:18px 22px;gap:16px}
+.banner div{min-width:142px}.banner b{font-size:22px;font-weight:650;display:block}.banner span{font-size:12px;color:#c0d3de}
+.wrap{overflow:auto}table{border-collapse:collapse;white-space:nowrap;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+td,th{padding:10px 15px;text-align:right;border-bottom:1px solid #e5ecf0}td:first-child,th:first-child{text-align:left}
+td:first-child{font-weight:600}th{font-size:12px;background:#edf3f6;color:#41596b}
+td:nth-child(2){font-weight:630;min-width:125px}td:nth-child(4){min-width:114px}
+.bar{background:linear-gradient(to right, var(--tint) var(--pct),transparent var(--pct)) no-repeat 0 100% / 100% 4px}
+tr.active{background:#e2f5ef}tr.ref{background:#eef1ff}tr:hover{background:#f4f8fc}
+.good{color:#006651;font-weight:670}.bad{color:#a73516}.foot{padding:16px 20px;font-size:13px;color:#435b6d}
+details{margin-top:16px;background:white;padding:16px 20px;border:1px solid #d5e0e6;border-radius:10px}summary{cursor:pointer;font-weight:650}
+details p{max-width:95ch;margin:12px 0 0}footer{margin-top:14px;font-size:13px;color:#526b7a}
+@media(max-width:650px){main{padding:18px 12px}.banner{padding:14px 12px}.banner b{font-size:18px}td,th{padding:9px 10px}label{min-width:45%}label:first-child{min-width:100%}td:first-child,th:first-child{position:sticky;left:0;background:#f4f8fc;box-shadow:1px 0 #d5e0e6}tr.active td:first-child{background:#e2f5ef}}
+</style>
+<main>
+<header><small>LZPB &nbsp; / &nbsp; 0.11.0 &nbsp; / &nbsp; C++26</small>
+<h1>Dekompresja i rozmiar danych</h1>
+<p>Porównanie jednowątkowe w pamięci. Wyższa przepustowość i mniejszy plik oznaczają lepszy wynik.</p></header>
+<div class="controls">
+<label>Zestaw lub plik<select id="dataset"></select></label>
+<label>Profil LZPB<select id="profile"></select></label>
+<label>Punkt odniesienia<select id="base"></select></label>
+<label>Sortowanie<select id="order"><option value="original">Grupami</option><option value="speed">Najszybsze</option><option value="bytes">Najmniejsze</option></select></label>
+<label class="last"><input type="checkbox" id="batch">Pokaż batche</label>
+</div>
+<section class="panel">
+<div class="banner" id="banner" aria-live="polite"></div>
+<div class="wrap"><table>
+<thead><tr><th>Wariant</th><th>Odczyt MB/s ↑</th><th>Zmiana</th><th>Rozmiar MB ↓</th><th>Zmiana</th><th>% wejścia</th><th>Q1 do Q3 w MB/s</th></tr></thead>
+<tbody id="rows"></tbody>
+</table></div>
+<div class="foot" id="notice"></div>
+</section>
+<details><summary>Jak odczytywać wyniki</summary>
+<p>Kolumny „Zmiana” pokazują różnicę względem wybranego punktu odniesienia. Kolor zielony oznacza poprawę danej metryki. Przesuń kursor na rozmiar w MB, żeby zobaczyć liczbę bajtów. Wartości podano w jednostkach dziesiętnych.</p>
+<p>W każdym z 11 przebiegów kolejność wariantów była losowana. Próbka trwała co najmniej 15 ms. Łączna przepustowość to suma bajtów wejściowych podzielona przez sumę median czasów dekodowania każdego pliku. Przedział Q1 do Q3 obejmuje środkową połowę wyników po zsumowaniu czasów plików w obrębie poszczególnych rund.</p>
+<p>Silesia TAR zawiera te same 12 plików z nagłówkami i dopełnieniem. Nie wchodzi ponownie do łącznego wyniku 21 plików. Progi Selective dobrano na Silesii. BC7 obejmuje trzy tekstury 3840 × 2160 w trybie 6, w tym dwie skalowane i jedną proceduralną. Sprawdzono dokładne odtworzenie bajtów BC7.</p>
+<p>Pomiar obejmuje dekodowanie niezależnych bloków z kontrolą poprawności zwracanych długości. Rozmiary obejmują nagłówki kodeków. Koszt odczytu z dysku, indeksu archiwum, alokacji wyjścia i porównania bajtów pozostaje poza pomiarem. Część bloków może być zapisana wprost jako RAW.</p>
+<p>Balanced używa Batch8. Warianty Batch0, 4, 16 i 32 odczytują identyczny strumień. GoalFast i GoalUltra dotyczą preferencji przy kodowaniu i dopuszczają odpowiednio do 15% i 50% narzutu na każdy blok względem Balanced. Wynik może zależeć od procesora i kompilatora.</p></details>
+<footer>AMD EPYC 9V74 · wirtualny Linux x86-64 · GCC 14.2.0 · LZ4 1.10.0 · ZXC 1.1.0 · Zstd 1.5.7</footer>
+</main>
+<script>
+const data=/*DATA*/;
+const titles={silesia256:'Silesia • 12 plików',other256:'Dodatkowe • 6 plików',bc7:'BC7 4K • 3 tekstury',tar512:'Silesia TAR • 512 KiB',all256:'Łącznie • 21 plików'};
+const get=id=>document.getElementById(id);
+const fmt=(x,n=0)=>x.toLocaleString('pl-PL',{minimumFractionDigits:n,maximumFractionDigits:n});
+const diff=(a,b)=>100*(a/b-1);
+const sign=(v)=>(v>0?'+':'')+fmt(v,2)+'%';
+const keys=Object.keys(data.silesia256);
+const profiles=['Balanced','Selective','Dense','UltraDense','GoalFast','GoalUltra'];
+const label=c=>c==='Balanced'?'Balanced (8)':c==='v0.10.2'?'LZPB 0.10.2':c;
+function options(id,values,selected){
+ const target=get(id);
+ for(const key of values) target.add(new Option(titles[key]||label(key),key));
+ target.value=selected;
+}
+options('dataset',Object.keys(data),'silesia256');
+options('profile',profiles,'Balanced');
+options('base',keys.filter(k=>!k.startsWith('Batch')),'ZXC-6');
+const bar=(n,color)=>'class="bar" style="--pct:'+n+'%;--tint:'+color+'"';
+function render(){
+ const set=data[get('dataset').value],ref=get('base').value,focus=get('profile').value;
+ const a=set[focus],b=set[ref];
+ const list=keys.filter(k=>get('batch').checked||!k.startsWith('Batch'));
+ if(get('order').value==='speed')list.sort((l,r)=>set[r][0]-set[l][0]);
+ if(get('order').value==='bytes')list.sort((l,r)=>set[l][1]-set[r][1]);
+ const max=Math.max(...list.map(k=>set[k][0]));
+ const info=(title,value)=>'<div><span>'+title+'</span><b>'+value+'</b></div>';
+ get('banner').innerHTML=info('Wybrany profil',label(focus))+info('Dekompresja',fmt(a[0])+' MB/s')+info('Po kompresji',fmt(a[1]/1e6,3)+' MB')+info('Odczyt względem '+label(ref),sign(diff(a[0],b[0])))+info('Rozmiar względem '+label(ref),sign(diff(a[1],b[1])));
+ const delta=(v,dir)=>'<td class="'+(v===0?'':v*dir>0?'good':'bad')+'">'+(v===0?'0%':sign(v))+'</td>';
+ get('rows').innerHTML=list.map(c=>{
+ const [speed,bytes,ratio,raw,q1,q3]=set[c];
+ return '<tr class="'+(c===focus?'active':c===ref?'ref':'')+'"><td>'+label(c)+'</td><td '+bar(100*speed/max,'#17a894')+'>'+fmt(speed)+'</td>'+delta(diff(speed,b[0]),1)+'<td title="'+fmt(bytes)+' B" '+bar(Math.min(100,ratio),'#829dde')+'>'+fmt(bytes/1e6,3)+'</td>'+delta(diff(bytes,b[1]),-1)+'<td>'+fmt(ratio,2)+'%</td><td>'+fmt(q1)+' do '+fmt(q3)+'</td></tr>';
+ }).join('');
+ const both=list.filter(c=>set[c][0]>b[0]&&set[c][1]<b[1]).map(label);
+ get('notice').textContent=fmt(a[3])+' B wejścia • '+fmt(a[6])+' bloków • do '+a[7]/1024+' KiB. '+(both.length?'Liczba wariantów szybszych i mniejszych od '+label(ref)+' wynosi '+both.length+'.':'Żaden z widocznych wariantów nie poprawił obu wyników względem '+label(ref)+'.');
+}
+for(const el of document.querySelectorAll('select,input'))el.addEventListener('change',render);
+render();
+</script>
+</html>
