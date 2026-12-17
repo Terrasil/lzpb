@@ -1,10 +1,10 @@
 #pragma once
+#include <lzpb/block.hpp>
 #define te te_previous
 #define lzpb prev102
 #include "previous/lzpb/block.hpp"
 #undef lzpb
 #undef te
-#include <lzpb/block.hpp>
 #include <filesystem>
 #include <iostream>
 #include <fstream>
@@ -69,6 +69,10 @@ inline const std::vector<string> codecs = {"v0.10.2",    "Balanced",  "GoalFast"
                                            "UltraDense", "Selective", "LZ4-fast1", "LZ4-HC12",  "ZXC-1",
                                            "ZXC-3",      "ZXC-5",     "ZXC-6",     "ZXC-7",     "ZXC-7-F25",
                                            "Zstd-1",     "Zstd-3",    "Zstd-19"};
+// The release comparison uses the 21 distinct 256 KiB inputs only.
+inline const std::vector<string> release_codecs = {
+    "Balanced", "LZ4-fast1", "LZ4-HC12", "ZXC-1", "ZXC-3", "ZXC-5", "ZXC-6", "ZXC-7",
+    "Zstd-1", "Zstd-3", "Zstd-19"};
 inline const std::vector<string> files = {"data/dickens",
                                           "data/mozilla",
                                           "data/mr",

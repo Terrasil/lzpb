@@ -1,9 +1,9 @@
+#include <lzpb/block.hpp>
 #define lzpb lzpb_v09
 #define te te_v09
 #include "reference/v09_block.hpp"
 #undef lzpb
 #undef te
-#include <lzpb/block.hpp>
 #include <lz4.h>
 #ifdef TE_BENCH_ZXC
 #include <zxc.h>
@@ -49,7 +49,7 @@ int main(int argc,char** argv){std::vector<std::pair<std::string,bytes>> data;st
  c.push_back({"LZPB-ultra_dense-decode-fast",[](view s){return compress<level::ultra_dense,decode_goal::fast>(s);},[](view s,output o){return decompress(s,o);}});
  c.push_back({"LZPB-ultra_dense-decode-ultra_fast",[](view s){return compress<level::ultra_dense,decode_goal::ultra_fast>(s);},[](view s,output o){return decompress(s,o);}});
  }
- c.push_back({"te-balanced-Batch8-only",[](view s){return compress_base(s,level::balanced);},[](view s,output o){return decompress(s,o);}});
+ c.push_back({"te-balanced-Batch8-only",[](view s){return compress_base(s,level::balanced);},[](view s,output o){return decompress<8>(s,o);}});
  c.push_back({"LZ77-reference",lz77ref,lz77dec});
  for(int acc:{1,4,16})c.push_back({"LZ4-fast"+std::to_string(acc),[=](view s){bytes b(LZ4_compressBound(int(s.size())));int n=LZ4_compress_fast((const char*)s.data(),(char*)b.data(),int(s.size()),int(b.size()),acc);if(n<=0)throw std::runtime_error("lz4");b.resize(n);return b;},[](view s,output o){return LZ4_decompress_safe((const char*)s.data(),(char*)o.data(),int(s.size()),int(o.size()))==int(o.size());}});
  for(int lev:{3,9,12})c.push_back({"LZ4-HC"+std::to_string(lev),[=](view s){bytes b(LZ4_compressBound(int(s.size())));int n=lev?LZ4_compress_HC((const char*)s.data(),(char*)b.data(),int(s.size()),int(b.size()),lev):LZ4_compress_default((const char*)s.data(),(char*)b.data(),int(s.size()),int(b.size()));if(n<=0)throw std::runtime_error("lz4");b.resize(n);return b;},[](view s,output o){return LZ4_decompress_safe((const char*)s.data(),(char*)o.data(),int(s.size()),int(o.size()))==int(o.size());}});

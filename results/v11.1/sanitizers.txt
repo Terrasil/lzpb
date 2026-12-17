@@ -1,0 +1,8 @@
+161 lengths, all tail sizes, guard and truncation checks passed. Batch 32
+unpack7 passed (AddressSanitizer, UndefinedBehaviorSanitizer)
+162 round trips across batch sizes, 8640 perturbation/truncation passes.
+pairs passed (AddressSanitizer, UndefinedBehaviorSanitizer)
+24 round trips across batch sizes, 3200 perturbation/truncation passes.
+entropy passed (AddressSanitizer, UndefinedBehaviorSanitizer)
+v0.10.2 blocks at five levels, old and new archives, indexed headers and linear streams passed.
+compatibility passed (AddressSanitizer, UndefinedBehaviorSanitizer)

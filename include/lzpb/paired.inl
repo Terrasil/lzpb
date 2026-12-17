@@ -99,14 +99,16 @@ inline void pack7(bytes &result, view lits) {
 }
 inline void unpack7(const byte *src, byte *dst, std::size_t n) {
     const auto k = n / 8;
-    for (std::size_t i = 0; i < k; ++i) {
-        unsigned x = 0;
-        for (unsigned j = 0; j < 7; ++j) {
-            unsigned v = src[j * k + i];
-            dst[j * k + i] = v & 127;
-            x |= (v >> 7) << j;
+    auto *last = dst + 7 * k;
+    // Keep each pass contiguous. The first plane initializes the last row.
+    for (unsigned j = 0; j < 7; ++j) {
+        const auto *from = src + j * k;
+        auto *to = dst + j * k;
+        for (std::size_t i = 0; i < k; ++i) {
+            unsigned v = from[i];
+            to[i] = byte(v & 127);
+            last[i] = byte((j ? last[i] : 0u) | ((v >> 7) << j));
         }
-        dst[7 * k + i] = byte(x);
     }
     if (n % 8) std::memcpy(dst + 8 * k, src + 7 * k, n % 8);
 }
@@ -220,7 +222,7 @@ inline bytes emit(const std::vector<seq> &seqs, view lits, plan q) {
         result.insert(result.end(), lits.begin(), lits.end());
     return result;
 }
-template <unsigned W, unsigned L, bool Local, unsigned Batch = 8>
+template <unsigned W, unsigned L, bool Local, unsigned Batch = default_batch_size>
 inline bool kernel(const unsigned *cold, const unsigned *table, view in, output dst, std::size_t n,
                    std::size_t l, std::size_t len, const byte *lit) {
     auto ext = in.subspan(n + len);
@@ -339,7 +341,7 @@ inline bool unpack_and_run(unsigned id, unsigned w, view in, output dst, std::si
     unpack7(packed, buf.data(), l);
     return dispatch<Batch>(id, w, in, dst, n, l, len, buf.data(), overrides);
 }
-template <unsigned Batch = 8> inline bool decode(view in, output dst) {
+template <unsigned Batch = default_batch_size> inline bool decode(view in, output dst) {
     if (in.size() < 10 || dst.size() > max_chunk_size) return false;
     if (in[0] < tag || in[0] > tag + 3) return false;
     const bool packed = (in[0] & 1);

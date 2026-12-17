@@ -24,14 +24,14 @@ int main(){
   r=reader.next(read,scratch,dst);check(bool(r)&&r.size==chunk);check(std::equal(dst.begin(),dst.end(),src.begin()));produced+=r.size;
   for(;;){r=reader.next(read,scratch,dst);if(r.status==stream_status::end)break;check(bool(r));check(std::equal(dst.begin(),dst.begin()+r.size,src.begin()+produced));produced+=r.size;}
   check(produced==src.size()&&p==packed.size());check(reader.next(read,scratch,dst).status==stream_status::end);
- };run.template operator()<0>();run.template operator()<8>();run.template operator()<16>();
+ };run.template operator()<0>();run.template operator()<8>();run.template operator()<16>();run.template operator()<32>();
  {bytes raw{1,9,37,42},f;auto wr=[&](view b){f.insert(f.end(),b.begin(),b.end());return true;};stream_writer<level::ultra_fast,4> sw;check(sw.begin(wr)&&sw.push(raw,wr)&&sw.push(view(raw).first(1),wr)&&sw.finish(wr));std::size_t p=0;auto rd=[&](output b){if(b.size()>f.size()-p)return false;std::memcpy(b.data(),f.data()+p,b.size());p+=b.size();return true;};stream_reader<> sr;check(sr.begin(rd)==stream_status::ok);check(bool(sr.next(rd,{},dst)));check(std::equal(raw.begin(),raw.end(),dst.begin()));auto last=sr.next(rd,{},dst);check(bool(last)&&last.size==1&&dst[0]==raw[0]);check(sr.next(rd,{},dst).status==stream_status::end);}
  auto a=pack(src,chunk);auto idx=archive_index::open(view(a).first(16+3*16),a.size());check(bool(idx)&&idx->count()==3&&idx->raw_size()==src.size());
  auto read_at=[&](std::uint64_t at,output b){if(at>a.size()||b.size()>a.size()-at)return false;std::memcpy(b.data(),a.data()+at,b.size());return true;};
- for(auto i:{2u,0u,1u}){auto r=idx->decode<8>(i,read_at,scratch,dst);check(bool(r));check(std::equal(dst.begin(),dst.begin()+r.size,src.begin()+i*chunk));}
+ for(auto i:{2u,0u,1u}){auto r=idx->decode(i,read_at,scratch,dst);check(bool(r));check(std::equal(dst.begin(),dst.begin()+r.size,src.begin()+i*chunk));}
  check(!archive_index::open(view(a).first(16+3*16),a.size()-1));
  check(!archive_index::open(view(a).first(16+2*16),a.size()));
- auto av=archive_view::open(a);check(bool(av));archive_cursor<8> cursor(*av);check(cursor.next({}).status==stream_status::need_output_buffer);
+ auto av=archive_view::open(a);check(bool(av));archive_cursor<> cursor(*av);check(cursor.next({}).status==stream_status::need_output_buffer);
  for(std::size_t i=0;i<3;++i){auto r=cursor.next(dst);check(bool(r));check(std::equal(dst.begin(),dst.begin()+r.size,src.begin()+i*chunk));}check(cursor.next(dst).status==stream_status::end);
  bytes small;auto wr=[&](view b){small.insert(small.end(),b.begin(),b.end());return true;};stream_writer<level::fast,64> sw;check(sw.begin(wr)&&sw.push(view(src).first(64),wr)&&sw.finish(wr));
  for(std::size_t limit=0;limit<small.size();++limit){std::size_t p=0;auto rd=[&](output b){if(b.size()>limit-p)return false;std::memcpy(b.data(),small.data()+p,b.size());p+=b.size();return true;};stream_reader<> sr;if(sr.begin(rd)!=stream_status::ok)continue;for(;;){auto r=sr.next(rd,scratch,dst);check(r.status!=stream_status::end);if(!r)break;}}

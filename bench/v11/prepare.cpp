@@ -46,7 +46,10 @@ bytes encode(view s, const string &name, zxc_cctx *cc) {
 int main(int argc, char **argv) {
     int workers = argc >= 2 ? std::stoi(argv[1]) : 8;
     if (workers < 1 || workers > 64) return 1;
+    const bool release = argc > 2 && string(argv[2]) == "--release";
+    const auto &selected = release ? release_codecs : codecs;
     for (auto &f : files) {
+        if (release && f == "silesia.tar") continue;
         auto src = read_file(f);
         auto dir = folder(f);
         fs::create_directories(dir);
@@ -64,9 +67,9 @@ int main(int argc, char **argv) {
             continue;
         }
         std::vector<string> needed;
-        for (size_t idx = 0; idx < codecs.size(); ++idx) {
-            if (argc > 2 && (idx >= 1 && idx <= 6)) continue;
-            if (!fs::exists(dir / codecs[idx])) needed.push_back(codecs[idx]);
+        for (size_t idx = 0; idx < selected.size(); ++idx) {
+            if (!release && argc > 2 && (idx >= 1 && idx <= 6)) continue;
+            if (!fs::exists(dir / selected[idx])) needed.push_back(selected[idx]);
         }
         if (needed.empty()) continue;
         std::vector<blocks> data(needed.size(), blocks(count));

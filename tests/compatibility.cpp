@@ -1,9 +1,9 @@
+#include <lzpb.hpp>
 #define lzpb prev102
 #define te te_previous
 #include "../bench/v11/previous/lzpb/stream.hpp"
 #undef te
 #undef lzpb
-#include <lzpb.hpp>
 #include <random>
 #include <iostream>
 using namespace lzpb;

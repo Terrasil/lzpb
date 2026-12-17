@@ -1,103 +1,82 @@
-# LZPB 0.11.0
+# LZPB 0.11.1
 
-**Lempel-Ziv Pareto Batch** is a header-only C++ lossless codec for independent blocks, indexed archives and sequential reads. It targets data packed offline and read many times. The default profile is Balanced with Batch8. The batch size is a compile-time choice and does not change the stored bytes.
+LZPB (Lempel-Ziv Pareto Batch) is a header-only C++ library for general-purpose lossless compression. It supports independent blocks, sequential streams and indexed archives. The defaults are **Balanced**, **32 commands per batch** and **256 KiB per chunk**. All file types use the same encoder and decoder.
 
-[Block API](#block-api) · [Sequential streaming](#sequential-streaming) · [Build](#build) · [Reproduce measurements](bench/v11/README.md) · [All results](results/v11/summary.csv)
+[Build](#build) · [Block API](#block-api) · [Sequential streaming](#sequential-streaming) · [Random access](#random-access-and-memory-mapping) · [Measurements](#measurements) · [Reproduction](bench/v11/README.md)
 
-## What changed
+## Changes in 0.11.1
 
-* An 8-bit command encodes a pair of literal and match lengths. The encoder evaluates 12 fixed tables for regular offsets. Dense levels can use another six with one-byte offsets for selected distances. Tables are generated at compile time. Unused symbols can represent frequent length pairs that would otherwise need extra bytes.
-* Commands, distances, extensions and literals occupy separate regions. The encoder chooses a 16, 32 or 64 byte match copy width for each paired block. The decoder checks availability of input and output before grouped copies. Overlapping matches, escapes and tails have checked fallback paths. It needs no external padding.
-* Balanced evaluates four forward parses with different costs for tokens, literals and fallback work in addition to the prior encoder. It rejects any representation larger than the prior Balanced block. Eligible literal runs containing only 7-bit bytes can save one byte per eight literals.
-* Selective and UltraDense can code the commands, high offset bytes and literals independently with canonical Huffman codes of at most 11 bits. Four interleaved streams share a lookup table. Selective requires savings above 17% of the symbol count plus 50 bytes per coded section, relative to the existing representation. This heuristic was chosen on Silesia. UltraDense also checks deeper LZ parses.
-* The decoder uses standard C++ templates, spans, bit operations, fixed-size copies and standard algorithms. The compiler selects instructions. No handwritten SIMD, assembly or ISA-specific LZPB implementation is required.
+* The decoder groups up to 32 commands under shared bounds checks. Batch size is a compile-time setting. It does not set the number of threads, SIMD lanes or chunks.
+* The 7-bit literal decoder now processes contiguous bytes in each pass. The first pass initializes the last row. Later passes add one bit per byte. The compiler can vectorize the inner loop. LZPB uses standard C++ without handwritten SIMD, assembly or CPU-specific branches.
+* The encoder and the block, stream and archive formats are unchanged from 0.11.0. All [989 Balanced blocks](results/v11.1/compatibility.csv) in the release test matched the old encoder byte for byte and decoded correctly using the original 0.11.0 headers.
+
+## Build
+
+Copy the entire `include/` tree and include `<lzpb.hpp>`, or link the CMake interface target.
+
+```cmake
+set(TE_BUILD_TESTS OFF CACHE BOOL "Build LZPB tests")
+add_subdirectory(external/LZPB-0.11.1)
+target_link_libraries(my_target PRIVATE lzpb::lzpb)
+```
+
+For a standalone build with tests, run these commands from the extracted project directory.
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DTE_CXX_STANDARD=26
+cmake --build build --config Release --parallel
+ctest --test-dir build -C Release --output-on-failure
+```
+
+The CMake default is C++26. A compiler and CMake version supporting that language mode are required. The core also supports `-DTE_CXX_STANDARD=23`. With GCC or Clang, add `-DTE_NATIVE=ON` to target the build host. The default is OFF. The core has no third-party dependencies. External codecs are only used by optional benchmarks.
+
+Set `-DLZPB_BATCH_SIZE=32` when reusing an existing CMake cache that still contains 8. Fresh builds and direct header inclusion already default to 32. The accepted range is 0 through 128, with 0 disabling grouping. Use the same macro value in all translation units. To override just one call, use `lzpb::decompress<8>(packed, output)`, `lzpb::stream_reader<8>` or `lzpb::archive_cursor<8>`.
 
 ## Measurements
 
-One pinned logical CPU on a Linux x86-64 VM with AMD EPYC 9V74, GCC 14.2.0, `-std=c++2c -O3 -march=native -DNDEBUG`. LZ4 1.10.0, ZXC 1.1.0 and Zstandard 1.5.7. Each case ran in 11 shuffled rounds, at least 15 ms per sample. All outputs were checked byte for byte. Higher MB/s and fewer packed bytes are better. Results are hardware and input dependent.
+One pinned logical CPU on an AMD EPYC 9V74 Linux x86-64 VM, GCC 14.2.0, `-std=c++2c -O3 -march=native -DNDEBUG`. The same run covered all 12 cases, using LZ4 1.10.0, ZXC 1.1.0 and Zstandard 1.5.7. Each file ran in 11 shuffled rounds with at least 15 ms per sample. Every decoded output was compared byte for byte with the input.
 
-Throughput is original bytes divided by the sum of median per-file decoding times. Sizes count codec payloads including internal headers. The timer excludes disk I/O, encoding, validation of byte equality, and output buffer allocation. Timing covers independent checked block calls. Indexed and stream metadata are excluded from sizes.
+The 21 files total 256,556,010 bytes in 989 independent 256 KiB chunks, including a shorter last chunk where needed. Silesia contributes 211,938,580 bytes across 12 files. The other nine inputs consist of six mixed files and three BC7 textures. The 512 KiB TAR experiment is excluded.
 
-### Silesia and the combined workload
-
-The 12 Silesia files total 211,938,580 bytes in 815 blocks of up to 256 KiB. All 21 contains these files, six other files and three BC7 textures, for 256,556,010 bytes in 989 blocks. The combined result is weighted by bytes and mostly reflects Silesia.
-
-| Codec | Silesia MB/s | Packed B | All 21 MB/s | Packed B |
+| Codec | All 21, MB/s | All 21, packed B | Silesia, MB/s | Silesia, packed B |
 |---|---:|---:|---:|---:|
-| LZPB 0.10.2 | 2,975 | 79,473,728 | 3,067 | 100,137,820 |
-| **LZPB Balanced (8)** | 4,090 | 76,931,122 | 4,202 | 97,392,752 |
-| **LZPB Balanced (32)** | 4,232 | 76,931,122 | 4,366 | 97,392,752 |
-| LZPB GoalFast | 4,109 | 77,349,874 | 4,223 | 97,811,504 |
-| LZPB GoalUltra | 4,396 | 89,342,467 | 4,679 | 115,965,635 |
-| LZPB Dense | 3,158 | 75,756,476 | 3,260 | 96,041,679 |
-| LZPB Selective | 2,471 | 70,370,402 | 2,597 | 90,083,707 |
-| LZPB UltraDense | 1,780 | 67,424,160 | 1,742 | 86,193,811 |
-| LZ4-fast1 | 3,923 | 101,587,975 | 4,001 | 127,026,488 |
-| LZ4-HC12 | 3,793 | 79,219,005 | 3,873 | 100,005,315 |
-| ZXC-1 | 7,685 | 130,380,364 | 8,154 | 159,813,043 |
-| ZXC-3 | 5,162 | 99,485,776 | 5,479 | 125,799,040 |
-| ZXC-5 | 4,515 | 85,580,316 | 4,619 | 107,641,896 |
-| ZXC-6 | 3,998 | 77,472,678 | 4,095 | 98,878,471 |
-| ZXC-7 | 3,051 | 70,697,362 | 3,039 | 90,380,339 |
-| ZXC-7-F25 | 3,505 | 74,156,923 | 3,479 | 94,517,701 |
-| Zstd-1 | 1,265 | 73,332,573 | 1,259 | 94,064,146 |
-| Zstd-3 | 1,074 | 69,675,730 | 1,081 | 88,705,858 |
-| Zstd-19 | 968 | 60,351,589 | 967 | 77,666,343 |
+| **LZPB Balanced, Batch32** | 4,250 | 97,392,752 | 4,145 | 76,931,122 |
+| LZPB Balanced, Batch8 | 4,188 | 97,392,752 | 4,087 | 76,931,122 |
+| LZ4-fast1 | 3,740 | 127,026,488 | 3,637 | 101,587,975 |
+| LZ4-HC12 | 3,658 | 100,005,315 | 3,573 | 79,219,005 |
+| ZXC-1 | 7,900 | 159,813,043 | 7,432 | 130,380,364 |
+| ZXC-3 | 5,276 | 125,799,040 | 4,963 | 99,485,776 |
+| ZXC-5 | 4,361 | 107,641,896 | 4,249 | 85,580,316 |
+| ZXC-6 | 3,783 | 98,878,471 | 3,671 | 77,472,678 |
+| ZXC-7 | 2,884 | 90,380,339 | 2,877 | 70,697,362 |
+| Zstd-1 | 1,175 | 94,064,146 | 1,174 | 73,332,573 |
+| Zstd-3 | 1,011 | 88,705,858 | 998 | 69,675,730 |
+| Zstd-19 | 901 | 77,666,343 | 902 | 60,351,589 |
 
-On Silesia the final Balanced (32) speed and size changes relative to LZ4-fast1 were +7.87% and -24.27%. The respective changes versus ZXC-6 were +5.83% and -0.70%. Against ZXC-7 they were +38.72% and +8.82%. A pooled result may hide losses on individual files. See [per-file medians](results/v11/by-file.csv) and [rounds](results/v11/rounds.csv).
+Throughput in decimal MB/s equals the total uncompressed bytes divided by the sum of median per-file decoding times. The timer includes checked block decoding into preallocated memory. It excludes file I/O, encoding, allocation and output comparison. Packed sizes include codec headers and exclude application-level indices, stream envelopes and cache length prefixes. The two LZPB configurations decode the same blocks. Results depend on the CPU, compiler and data.
 
-### Separate controls
+On the combined workload Batch32 decoded 1.49% faster than Batch8. It led on 12 of 21 files and 5 of 11 pooled rounds. The difference is small and varies by input. Batch8 remains configurable. Against LZ4 HC12 the default produced 2.61% fewer bytes and decoded 16.17% faster. Against ZXC level 7 it used 7.76% more bytes and decoded 47.39% faster. See the [per-file and per-round counts](results/v11.1/comparison.csv).
 
-The six extra inputs are Perl, SQLite, a TrueType font, a PROJ database, documentation and MIME XML. BC7 covers three independent 3840 × 2160 Mode 6 textures, two upscaled and one procedural, without DDS headers or mipmaps. Lossless reconstruction concerns the encoded BC7 bytes. TAR uses 512 KiB chunks on the same Silesia files with archive headers and padding. It is reported separately because the file boundaries also change.
+### Additional inputs
 
-| Codec | Other MB/s | Packed B | BC7 MB/s | Packed B | TAR MB/s | Packed B |
-|---|---:|---:|---:|---:|---:|---:|
-| LZPB 0.10.2 | 2,784 | 5,845,430 | 4,667 | 14,818,662 | 3,047 | 78,541,995 |
-| **LZPB Balanced (8)** | 3,894 | 5,717,922 | 5,960 | 14,743,708 | 4,086 | 76,076,587 |
-| **LZPB Balanced (32)** | 4,113 | 5,717,922 | 6,413 | 14,743,708 | 4,333 | 76,076,587 |
-| LZPB GoalFast | 3,915 | 5,717,922 | 6,011 | 14,743,708 | 4,012 | 76,490,221 |
-| LZPB GoalUltra | 4,664 | 7,365,995 | 10,405 | 19,257,173 | 4,457 | 89,749,453 |
-| LZPB Dense | 2,982 | 5,586,553 | 5,001 | 14,698,650 | 3,264 | 74,923,381 |
-| LZPB Selective | 2,933 | 5,389,816 | 3,962 | 14,323,489 | 2,513 | 69,651,945 |
-| LZPB UltraDense | 2,008 | 5,098,952 | 1,354 | 13,670,699 | 2,050 | 67,852,477 |
-| LZ4-fast1 | 3,739 | 7,388,373 | 5,171 | 18,050,140 | 3,942 | 101,234,293 |
-| LZ4-HC12 | 4,009 | 6,002,080 | 4,571 | 14,784,230 | 3,724 | 78,234,943 |
-| ZXC-1 | 8,833 | 9,602,421 | 15,065 | 19,830,258 | 7,275 | 130,896,255 |
-| ZXC-3 | 5,386 | 7,627,344 | 11,856 | 18,685,920 | 4,957 | 97,928,109 |
-| ZXC-5 | 5,207 | 6,454,830 | 5,169 | 15,606,750 | 4,513 | 84,774,616 |
-| ZXC-6 | 4,273 | 6,095,294 | 4,951 | 15,310,499 | 4,099 | 76,724,262 |
-| ZXC-7 | 3,072 | 5,530,452 | 2,921 | 14,152,525 | 3,262 | 70,060,638 |
-| ZXC-7-F25 | 3,673 | 5,991,549 | 3,150 | 14,369,229 | 3,473 | 73,550,338 |
-| Zstd-1 | 1,293 | 5,441,828 | 1,183 | 15,289,745 | 1,354 | 73,919,247 |
-| Zstd-3 | 1,211 | 5,022,790 | 1,053 | 14,007,338 | 1,177 | 68,232,365 |
-| Zstd-19 | 1,082 | 4,241,316 | 883 | 13,073,438 | 995 | 58,637,053 |
+The six mixed inputs are a Perl executable, SQLite, a TrueType font, a PROJ database, documentation and MIME XML. The three 3840 × 2160 BC7 Mode 6 textures contain two upscaled images and a procedural terrain sample. The lossless test begins with BC7 bytes, excluding DDS headers and mipmaps.
 
-### Batch sensitivity
-
-All speeds below use the exact same Balanced bytes within each column. Values are decimal MB/s. A batch groups token handling under shared bounds checks. Each match can still depend on output from earlier commands. Zero disables grouping. The number of groups is unrelated to CPU vector register width.
-
-| Batch | Silesia | TAR | Other | BC7 | All 21 |
-|---:|---:|---:|---:|---:|---:|
-| 0 | 3,351 | 3,419 | 3,532 | 4,184 | 3,431 |
-| 4 | 3,857 | 3,774 | 4,023 | 5,507 | 3,985 |
-| 8 | 4,090 | 4,086 | 3,894 | 5,960 | 4,202 |
-| 16 | 4,212 | 4,079 | 4,033 | 6,247 | 4,335 |
-| 32 | 4,232 | 4,333 | 4,113 | 6,413 | 4,366 |
-
-### Repeatability and the GoalFast correction
-
-Two runs used different shuffle seeds. Between them only GoalFast changed its choice of representation. All other cases retained the same input and packed bytes. The first GoalFast heuristic could increase both the number of packed bytes and the time needed to decode. The shipped Balanced + fast goal retains the Balanced block unless RAW fits its per-block budget. The main tables report the second run. [First run](results/v11/first-run/summary.csv) · [Final samples](results/v11/timing.csv) · [Block modes](results/v11/modes.csv)
-
-| Silesia 256 KiB | First MB/s | Final MB/s | First B | Final B |
+| Codec | Six mixed, MB/s | Six mixed, packed B | BC7, MB/s | BC7, packed B |
 |---|---:|---:|---:|---:|
-| **LZPB Balanced (8)** | 4,235 | 4,090 | 76,931,122 | 76,931,122 |
-| Batch16 | 4,354 | 4,212 | 76,931,122 | 76,931,122 |
-| **LZPB Balanced (32)** | 4,388 | 4,232 | 76,931,122 | 76,931,122 |
-| LZPB GoalFast | 3,985 | 4,109 | 82,346,663 | 77,349,874 |
-| ZXC-6 | 4,176 | 3,998 | 77,472,678 | 77,472,678 |
-| ZXC-7 | 3,208 | 3,051 | 70,697,362 | 70,697,362 |
-| LZ4-HC12 | 3,902 | 3,793 | 79,219,005 | 79,219,005 |
-| LZ4-fast1 | 3,952 | 3,923 | 101,587,975 | 101,587,975 |
+| **LZPB Balanced, Batch32** | 3,871 | 5,717,922 | 6,018 | 14,743,708 |
+| LZPB Balanced, Batch8 | 3,944 | 5,717,922 | 5,658 | 14,743,708 |
+| LZ4-fast1 | 3,768 | 7,388,373 | 4,892 | 18,050,140 |
+| LZ4-HC12 | 3,954 | 6,002,080 | 4,271 | 14,784,230 |
+| ZXC-1 | 8,743 | 9,602,421 | 14,607 | 19,830,258 |
+| ZXC-3 | 5,413 | 7,627,344 | 10,951 | 18,685,920 |
+| ZXC-5 | 5,140 | 6,454,830 | 4,877 | 15,606,750 |
+| ZXC-6 | 4,082 | 6,095,294 | 4,744 | 15,310,499 |
+| ZXC-7 | 3,089 | 5,530,452 | 2,788 | 14,152,525 |
+| Zstd-1 | 1,232 | 5,441,828 | 1,139 | 15,289,745 |
+| Zstd-3 | 1,163 | 5,022,790 | 1,016 | 14,007,338 |
+| Zstd-19 | 996 | 4,241,316 | 825 | 13,073,438 |
+
+[Summary](results/v11.1/summary.csv) · [Individual files](results/v11.1/by-file.csv) · [Direct comparisons](results/v11.1/comparison.csv) · [All samples](results/v11.1/timing.csv) · [Inputs and hashes](results/v11.1/manifest.csv)
 
 ## Block API
 
@@ -107,7 +86,7 @@ Two runs used different shuffle seeds. Between them only GoalFast changed its ch
 bool round_trip(lzpb::view source) {
     auto packed = lzpb::compress<lzpb::level::balanced>(source);
     lzpb::bytes output(source.size());
-    return !packed.empty() && lzpb::decompress<32>(packed, output)
+    return !packed.empty() && lzpb::decompress(packed, output)
         && std::ranges::equal(source, output);
 }
 ```
@@ -134,9 +113,9 @@ auto legacy = lzpb::compress_legacy<lzpb::level::balanced>(source);
 
 ## Compatibility and memory
 
-The block decoder reads previous modes. New block tags 240 through 244 require this decoder. The current archive writer emits TEC version 3 and the stream writer emits LZPS version 2. Readers accept TEC versions 1 to 3 and LZPS versions 1 and 2. The supplied 0.10.2 decoder and containers are used in compatibility tests. To write raw blocks for that older decoder, use `compress_legacy`. The current container writers always use their new version headers.
+The block decoder reads previous modes. Block tags 240 through 244 require LZPB 0.11.0 or later. The current archive writer emits TEC version 3 and the stream writer emits LZPS version 2. Readers accept TEC versions 1 to 3 and LZPS versions 1 and 2. The supplied 0.10.2 decoder and containers are used in compatibility tests. To write raw blocks for that older decoder, use `compress_legacy`. The current container writers always use their new version headers.
 
-Decoding does not allocate on the heap. The 7-bit paired path can use a 64 KiB local buffer, and entropy decoding can use a 256 KiB local buffer plus lookup tables and other stack frames. Check stack budgets for worker threads. See [GCC stack measurements](results/v11/stack-usage.txt) and the [vectorization report](results/v11/auto-vectorization.txt). Compression allocates and explores multiple parses. These tests target decode speed and stored size.
+Decoding does not allocate on the heap. The 7-bit paired path can use a 64 KiB local buffer, and entropy decoding can use a 256 KiB local buffer plus lookup tables and other stack frames. Check stack budgets for worker threads. The [0.11.0 stack measurements](results/v11/stack-usage.txt) are historical. The [0.11.1 vectorization report](results/v11.1/vectorization.txt) covers the default decoder. Compression allocates and explores multiple parses. These tests target decode speed and stored size.
 
 ## Sequential streaming
 
@@ -155,7 +134,7 @@ bool decode_file(std::istream& input, std::ostream& output) {
         return bool(input.read(reinterpret_cast<char*>(dst.data()),
                                static_cast<std::streamsize>(dst.size())));
     };
-    lzpb::stream_reader<8> reader;
+    lzpb::stream_reader<> reader;
     if (reader.begin(read) != lzpb::stream_status::ok) return false;
     for (;;) {
         auto r = reader.next(read, scratch, decoded);
@@ -183,33 +162,27 @@ return writer.finish(write);
 ## Random access and memory mapping
 
 ```cpp
-auto archive = lzpb::pack(source, 256 * 1024);
-auto mapped = lzpb::archive_view::open(archive);
-if (mapped) {
+#include <lzpb.hpp>
+
+bool first_chunk(lzpb::view source, lzpb::bytes& destination) {
+    auto archive = lzpb::pack(source);
+    auto mapped = lzpb::archive_view::open(archive);
+    if (!mapped) return false;
     auto info = mapped->info(0);
-    // With an output span of exactly info->raw_size bytes:
-    // mapped->decode<8>(0, destination);
-    lzpb::archive_cursor<8> cursor(*mapped);
-    // cursor.next(destination) reads consecutive chunks, no payload copies.
+    if (!info) return false;
+    destination.resize(info->raw_size);
+    return mapped->decode(0, destination);
 }
 ```
 
+`lzpb::archive_cursor<> cursor(*mapped)` reads consecutive chunks with `cursor.next(destination)`. Keep both the archive and the view alive during iteration.
+
 `archive_index::open(header_and_table, file_size)` allows random access using a `read_at(offset, span)` callback without mapping the whole file. Keep the table alive and immutable. `archive_view` validates the complete table once, then exposes independent payload spans via `compressed_chunk(i)`. A caller-owned thread pool can decode different chunks in parallel into disjoint destinations. The library does not create worker threads. The linear stream requires no index, but random access requires one. Independent chunks are the minimum unit of decoding. Arbitrary byte ranges within a chunk require decoding from its beginning.
-
-## Build
-
-```sh
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DTE_NATIVE=ON -DLZPB_BATCH_SIZE=8
-cmake --build build -j
-ctest --test-dir build --output-on-failure
-```
-
-Use CMake target `lzpb::lzpb`. Include `<lzpb.hpp>` and use namespace `lzpb`. Old `te::compression`/`te::lzpb` aliases remain only for source compatibility. `TE_NATIVE=ON` lets GCC/Clang target the host using `-march=native`. It is OFF by default for portable distribution. Use consistent compile flags across translation units. `TE_CXX_STANDARD=26` is the default, with 23 available for older toolchains. C++26 is not a requirement for using the core algorithms. No unsupported C++26 features are emulated. No ISA-specific code paths exist in the library.
-
-Choose a compile-time group size from 0 to 128. Set `LZPB_BATCH_SIZE` consistently in all translation units, or pass an explicit size to `decompress<N>`, `archive_cursor<N>` and `stream_reader<N>`.
 
 ## Verification
 
-The Release build passed 11 CTest targets. ASan and UBSan covered the new pair tables, entropy sections, malformed inputs and compatibility tests. See [test logs](results/v11/tests.txt) and [benchmark verification](results/v11/verify.log). Windows, GCC 16.2, ARM and GPU throughput were not measured.
+The Release test suite passed all 12 tests in [Batch32 with native optimization](results/v11.1/ctest-native32.txt) and in [Batch8 without native targeting](results/v11.1/ctest-portable8.txt). The separate [ASan and UBSan run](results/v11.1/sanitizers.txt) covered unpacking, paired blocks, entropy coding, malformed input and compatibility. The unpacking regression test covers 161 lengths, every tail size, prefilled output memory and truncated blocks.
 
-The [previous README](README-v0.10.2.md) and [research notes](RESEARCH.md) document earlier experiments. Use the current benchmark directory for 0.11.0.
+The release was tested on Linux with GCC 14.2.0. Windows, MinGW GCC 16.2 and ARM have not been verified in this run.
+
+For older format notes, additional profiles and earlier measurements, see [0.11.0](README-v0.11.0.md), [0.10.2](README-v0.10.2.md) and [research notes](RESEARCH.md).

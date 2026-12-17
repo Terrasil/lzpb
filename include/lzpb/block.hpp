@@ -14,7 +14,7 @@
 #ifdef TE_LZPB_BATCH_SIZE
 #define LZPB_BATCH_SIZE TE_LZPB_BATCH_SIZE
 #else
-#define LZPB_BATCH_SIZE 8
+#define LZPB_BATCH_SIZE 32
 #endif
 #endif
 namespace lzpb {
@@ -414,7 +414,7 @@ inline bool periodic_decode(view s, output o) noexcept {
             std::memcpy(dst, v, n);
         } else {
             std::memcpy(dst, base.data() + j, n);
-            if (k > 4 && std::popcount(mask & ~(mask << 1)) * 2 <= k)
+            if (k > 4 && std::popcount(mask & ~(mask << 1)) * 2u <= k)
                 patch_runs(dst, v, mask);
             else
                 while (mask) {

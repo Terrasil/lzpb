@@ -1,4 +1,61 @@
-# Reproduce the LZPB 0.11.0 block benchmark
+# LZPB 0.11.1 benchmark
+
+Run these commands in the directory containing the extracted `LZPB-0.11.1/` and the separate `zxc-main/` source tree. Use an empty working directory for each build. Benchmark tools and data are optional. The header-only library has no third-party dependencies.
+
+## Release comparison
+
+This run used Linux x86-64, GCC 14.2.0, liblz4 1.10.0, libzstd 1.5.7 and the supplied ZXC 1.1.0 sources. It requires the development headers for Zstd. The LZ4 block declarations are also available in `io.hpp`. The ZXC helper builds its own x86 variants. LZPB uses only compiler-selected instructions.
+
+Start with a clean copy of this tree. The scripts write timing files into its `results/v11.1/` directory. Keep an original copy of the results. The 21 input paths and SHA-256 digests are recorded in [the manifest](../../results/v11.1/manifest.csv). For the six additional inputs, put exact copies of the files in `data/` using the names in the `file` column. The example uses their original Debian paths. Python dependencies below are only needed to generate the BC7 samples.
+
+```bash
+set -eu
+b=LZPB-0.11.1/bench/v11
+r=LZPB-0.11.1/results/v11.1
+mkdir -p work data
+curl -fLsS https://sun.aei.polsl.pl/~sdeor/corpus/silesia.zip -o silesia.zip
+echo "0626e25f45c0ffb5dc801f13b7c82a3b75743ba07e3a71835a41e3d9f63c77af  silesia.zip" | sha256sum --check
+unzip -q silesia.zip -d data
+cp "$b/../literal_study/generate_bc7.py" data/
+python3 -m pip install --target work/py numpy==2.3.5 Pillow==13.0.0 scikit-image==0.26.0
+PYTHONPATH=work/py python3 data/generate_bc7.py
+python3 - "$r/manifest.csv" <<'PY'
+import csv, pathlib, shutil, sys
+for row in csv.DictReader(open(sys.argv[1], newline='')):
+    dest = pathlib.Path('data') / row['file']
+    if row['group'] == 'other256' and not dest.exists():
+        shutil.copyfile(row['source'], dest)
+PY
+python3 "$b/release-inputs.py"
+bash "$b/zxc.sh" zxc-main work/zxc
+bash "$b/build.sh"
+work/prepare11 8 --release
+taskset -c 3 work/measure11 --release > "$r/timing.csv" 2> "$r/verify.log"
+python3 "$b/report.py" --release
+```
+
+All inputs start a new sequence of independent 256 KiB blocks. The last block can be shorter. The eight workers only prepare the compressed data. One pinned thread decodes all 12 cases in 11 shuffled rounds, with a minimum of 15 ms per sample. Choose a permitted CPU number if CPU 3 is unavailable. The release comparison calls the default `decompress` for `Balanced` (Batch32). `Batch8` decodes the very same payloads. The report validates sample completeness, block counts and positions, then computes total raw bytes divided by the sum of median per-file decoding times. The 512 KiB TAR control belongs to the historical comparison only.
+
+Each decoder is checked byte for byte before timing, after every sample and at the end. Sizes include codec headers. They exclude the 4-byte cache length prefixes and application-specific stream or archive metadata. LZ4 uses acceleration 1 or HC level 12. ZXC uses its safe block decoder and the default speed preference of zero. Zstd uses independent frames. See [the timings](../../results/v11.1/timing.csv) and [the verification log](../../results/v11.1/verify.log).
+
+To recompute the release tables from the shipped raw samples alone, run `python3 bench/v11/report.py --release` from the project root. With the optional original 0.11.0 headers in a sibling tree named `LZPB-0.11/`, the following commands re-encode every input using 0.11.0, compare all bytes with the new cache and decode it with the original library.
+
+```bash
+g++ -std=c++2c -O3 -march=native -DNDEBUG -ILZPB-0.11/include "$b/check-cache.cpp" -o work/check-cache
+for dir in work/packed/*; do
+    work/check-cache "data/$(basename "$dir")" "$dir/Balanced"
+done
+```
+
+To inspect vectorization of the default decoder, run the following command from the project root.
+
+```bash
+g++ -std=c++2c -O3 -march=native -DNDEBUG -Iinclude -fopt-info-vec-optimized -c bench/v11/probe-default.cpp -o probe.o
+```
+
+## Historical comparison
+
+The remaining notes describe the larger 0.11.0 experiment. Use the original release for exact reproduction. Running the historical harness against the new headers will use the new decoder. The old label `Balanced` explicitly calls Batch8 in that mode.
 
 Run from a fresh directory containing the unpacked `LZPB-0.11` tree and the supplied `zxc-main` sources. This Linux example uses GCC and G++ 14.2.0, LZ4 1.10.0, Zstd 1.5.7 with headers, ZXC 1.1.0 at revision `265f3a273e210630219e5d43e9f3d94856290fa9`, Python 3.12, curl, gzip and taskset. The helper for upstream ZXC builds its native x86 dispatch variants. The LZPB headers use standard C++ only. Reserve about 6 GB of disk and 5 GB of available memory.
 

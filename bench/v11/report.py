@@ -1,10 +1,12 @@
-"""Recompute all v0.11.0 tables from the raw shuffled samples, no external modules."""
+"""Recompute the original tables, or the 0.11.1 comparison with --release."""
+import sys
 import csv
 from collections import defaultdict
 from pathlib import Path
 from statistics import median, quantiles
 
-dest = Path(__file__).resolve().parents[2] / "results/v11"
+release = "--release" in sys.argv[1:]
+dest = Path(__file__).resolve().parents[2] / ("results/v11.1" if release else "results/v11")
 def load(name):
     with (dest / name).open(newline="") as f:
         return list(csv.DictReader(f))
@@ -22,11 +24,16 @@ manifest = load("manifest.csv")
 groups = {g:[r['file'] for r in manifest if r['group']==g]
           for g in ['silesia256','other256','bc7','tar512']}
 groups['all256'] = [r['file'] for r in manifest if r['group']!='tar512']
+if release:
+    del groups['tar512']
 files = groups['all256']
 lengths = {r['file']:int(r['size']) for r in manifest}
 codecs = ('v0.10.2 Balanced GoalFast GoalUltra Dense UltraDense Selective LZ4-fast1 LZ4-HC12 '
           'ZXC-1 ZXC-3 ZXC-5 ZXC-6 ZXC-7 ZXC-7-F25 Zstd-1 Zstd-3 Zstd-19 '
           'Batch0 Batch4 Batch16 Batch32').split()
+if release:
+    codecs = ('Balanced Batch8 LZ4-fast1 LZ4-HC12 ZXC-1 ZXC-3 ZXC-5 ZXC-6 ZXC-7 '
+              'Zstd-1 Zstd-3 Zstd-19').split()
 meta, sizes, times, positions = {}, {}, defaultdict(dict), defaultdict(set)
 rounds = range(1, 12)
 for row in load("timing.csv"):
@@ -42,13 +49,17 @@ for row in load("timing.csv"):
     assert r not in times[key] and 1 <= pos <= len(codecs) and pos not in positions[f,r]
     positions[f,r].add(pos)
     times[key][r] = ns / passes
-assert len(times) == 22 * len(codecs) and all(len(a)==11 for a in times.values())
+assert len(times) == len(manifest) * len(codecs) and all(len(a)==11 for a in times.values())
 assert len(groups['silesia256'])==12 and len(groups['other256'])==6 and len(groups['bc7'])==3
-assert sum(meta[f][0] for f in groups['silesia256'])==211938580 and meta['silesia.tar'][0]==211947520
+assert sum(meta[f][0] for f in groups['silesia256']) == 211938580
+assert sum(meta[f][0] for f in groups['all256']) == 256556010
+if not release:
+    assert meta['silesia.tar'][0] == 211947520
 for f in meta:
     assert all(sizes[f,c]==sizes[f,'Balanced'] for c in codecs if c.startswith('Batch'))
-    assert sizes[f,'UltraDense']<=sizes[f,'Dense']<=sizes[f,'Balanced']<=sizes[f,'v0.10.2']
-for row in load('modes.csv'):
+    if not release:
+        assert sizes[f,'UltraDense']<=sizes[f,'Dense']<=sizes[f,'Balanced']<=sizes[f,'v0.10.2']
+for row in ([] if release else load('modes.csv')):
     assert sizes[row['file'],row['codec']]==int(row['packed_bytes'])
     assert meta[row['file']][2]==int(row['blocks'])
 mid = {key: median(t.values()) for key,t in times.items()}
@@ -73,7 +84,9 @@ def run():
         for c,(x,v) in data.items():
             summary.append(x)
             samples.extend(dict(dataset=name,codec=c,round=r,MBps=round(rate,5)) for r,rate in enumerate(v,1))
-        for c in ('Balanced','GoalFast','GoalUltra','Dense','UltraDense','Selective','Batch0','Batch4','Batch16','Batch32'):
+        focus = ('Balanced', 'Batch8') if release else (
+            'Balanced','GoalFast','GoalUltra','Dense','UltraDense','Selective','Batch0','Batch4','Batch16','Batch32')
+        for c in focus:
             x,v = data[c]
             for ref in codecs:
                 if ref==c: continue
